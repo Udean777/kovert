@@ -3,6 +3,8 @@ import {
   ODS_FORMAT,
   XLS_FORMAT,
   XLSX_FORMAT,
+  XML_FORMAT,
+  YAML_FORMAT,
   type DataFormat,
   type WorkbookFormat,
 } from "./types";
@@ -11,6 +13,8 @@ export const DATA_FORMAT_OPTIONS: { value: DataFormat; label: string }[] = [
   { value: "text/csv", label: "CSV" },
   { value: "text/tab-separated-values", label: "TSV" },
   { value: "application/json", label: "JSON" },
+  { value: YAML_FORMAT, label: "YAML" },
+  { value: XML_FORMAT, label: "XML" },
   { value: XLSX_FORMAT, label: "XLSX" },
   { value: XLS_FORMAT, label: "XLS" },
   { value: ODS_FORMAT, label: "ODS" },
@@ -24,6 +28,8 @@ export function getDataFormatFromFilename(filename: string): DataFormat | null {
   if (name.endsWith(".csv")) return "text/csv";
   if (name.endsWith(".tsv")) return "text/tab-separated-values";
   if (name.endsWith(".json")) return "application/json";
+  if (name.endsWith(".yaml") || name.endsWith(".yml")) return YAML_FORMAT;
+  if (name.endsWith(".xml")) return XML_FORMAT;
   if (name.endsWith(".xlsx")) return XLSX_FORMAT;
   if (name.endsWith(".xls")) return XLS_FORMAT;
   if (name.endsWith(".ods")) return ODS_FORMAT;
@@ -37,6 +43,8 @@ export function getDataExtension(format: DataFormat): string {
   if (format === "text/csv") return ".csv";
   if (format === "text/tab-separated-values") return ".tsv";
   if (format === "application/json") return ".json";
+  if (format === YAML_FORMAT) return ".yaml";
+  if (format === XML_FORMAT) return ".xml";
   if (format === XLSX_FORMAT) return ".xlsx";
   if (format === XLS_FORMAT) return ".xls";
   if (format === ODS_FORMAT) return ".ods";

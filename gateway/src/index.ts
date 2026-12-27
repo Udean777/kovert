@@ -6,20 +6,34 @@ const ESTIMATED_COMPUTE_SECONDS = 60;
 const MEDIA_ESTIMATED_COMPUTE_SECONDS = 100;
 const JOB_TTL_SECONDS = 15 * 60;
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
-const PHASE6_TOOLS = new Set(["compress-pdf", "protect-pdf"]);
-const PHASE7_TOOLS = new Map([
+const PDF_TOOLS = new Set([
+  "compress-pdf",
+  "protect-pdf",
+  "unlock-pdf",
+  "pdf-to-docx",
+  "pdf-to-xlsx",
+]);
+const PDF_INTEROP_TOOLS = new Set(["pdf-to-docx", "pdf-to-xlsx", "unlock-pdf"]);
+const PASSWORD_TOOLS = new Set(["protect-pdf", "unlock-pdf"]);
+const OFFICE_TOOLS = new Map([
   ["docx-to-pdf", { extension: ".docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }],
   ["pptx-to-pdf", { extension: ".pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" }],
   ["xlsx-to-pdf", { extension: ".xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }],
 ]);
-const PHASE8_TOOLS = new Map([
-  ["extract-audio", { extensions: [".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"] }],
-  ["video-to-gif", { extensions: [".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"] }],
-  ["compress-video", { extensions: [".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"] }],
+const VIDEO_EXTENSIONS = [".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"];
+const AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".aiff", ".wma"];
+const MEDIA_TOOLS = new Map([
+  ["extract-audio", { extensions: VIDEO_EXTENSIONS, mimePrefix: "video/" }],
+  ["video-to-gif", { extensions: VIDEO_EXTENSIONS, mimePrefix: "video/" }],
+  ["compress-video", { extensions: VIDEO_EXTENSIONS, mimePrefix: "video/" }],
+  ["convert-video", { extensions: VIDEO_EXTENSIONS, mimePrefix: "video/" }],
+  ["convert-audio", { extensions: AUDIO_EXTENSIONS, mimePrefix: "audio/" }],
+  ["trim-video", { extensions: VIDEO_EXTENSIONS, mimePrefix: "video/" }],
+  ["mute-video", { extensions: VIDEO_EXTENSIONS, mimePrefix: "video/" }],
 ]);
 
 function inputLimit(tool: string): number {
-  return PHASE8_TOOLS.has(tool) ? MAX_MEDIA_INPUT_BYTES : MAX_FILE_BYTES;
+  return MEDIA_TOOLS.has(tool) ? MAX_MEDIA_INPUT_BYTES : MAX_FILE_BYTES;
 }
 
 function mediaToolEnabled(env: Env, tool: string): boolean {
@@ -183,12 +197,13 @@ function validOptions(tool: string, value: unknown, stagingProbe: boolean): Reco
       ? { preset: options.preset }
       : null;
   }
-  if (tool === "protect-pdf") {
-    // Password material is sent separately during Phase 6 and never stored in D1 or Queue messages.
+  if (PASSWORD_TOOLS.has(tool)) {
+    // Password material is sent separately and never stored in D1 or Queue messages.
     return Object.keys(options).length === 0 ? {} : null;
   }
-  if (PHASE7_TOOLS.has(tool)) return Object.keys(options).length === 0 ? {} : null;
-  if (tool === "extract-audio") return Object.keys(options).length === 0 ? {} : null;
+  if (PDF_INTEROP_TOOLS.has(tool)) return Object.keys(options).length === 0 ? {} : null;
+  if (OFFICE_TOOLS.has(tool)) return Object.keys(options).length === 0 ? {} : null;
+  if (tool === "extract-audio" || tool === "mute-video") return Object.keys(options).length === 0 ? {} : null;
   if (tool === "video-to-gif") {
     const { start, duration, width, fps } = options;
     return Object.keys(options).length === 4 &&
@@ -202,6 +217,28 @@ function validOptions(tool: string, value: unknown, stagingProbe: boolean): Reco
   if (tool === "compress-video") {
     return Object.keys(options).length === 1 && ["balanced", "smaller"].includes(String(options.preset))
       ? { preset: options.preset }
+      : null;
+  }
+  if (tool === "convert-video") {
+    return Object.keys(options).length === 2 &&
+      ["mp4", "mov", "webm"].includes(String(options.format)) &&
+      ["original", "1080p", "720p", "480p"].includes(String(options.resolution))
+      ? { format: options.format, resolution: options.resolution }
+      : null;
+  }
+  if (tool === "convert-audio") {
+    return Object.keys(options).length === 2 &&
+      ["mp3", "wav", "m4a", "ogg", "flac"].includes(String(options.format)) &&
+      ["128k", "192k", "320k"].includes(String(options.bitrate))
+      ? { format: options.format, bitrate: options.bitrate }
+      : null;
+  }
+  if (tool === "trim-video") {
+    const { start, end } = options;
+    return Object.keys(options).length === 2 &&
+      typeof start === "number" && Number.isFinite(start) && start >= 0 &&
+      typeof end === "number" && Number.isFinite(end) && end > start
+      ? { start, end }
       : null;
   }
   if (tool === "pipeline-probe" && stagingProbe) {
@@ -389,7 +426,7 @@ async function markFailed(env: Env, job: JobRow, code: string, computeSeconds = 
   await env.JOBS.delete([
     job.input_key,
     ...(job.output_key ? [job.output_key] : []),
-    ...(job.tool === "protect-pdf" ? [passwordKeyForJob(job.id)] : []),
+    ...(PASSWORD_TOOLS.has(job.tool) ? [passwordKeyForJob(job.id)] : []),
   ]).catch(() => undefined);
   await gateCall(env, "reconcile", {
     jobId: job.id,
@@ -414,19 +451,19 @@ async function createJob(request: Request, env: Env): Promise<Response> {
   const stagingProbe = String(env.STAGE_PROBE_ENABLED) === "true" &&
     Boolean(env.PROBE_TOKEN) &&
     await constantTimeSecretEqual(request.headers.get("x-kovert-probe-token") ?? "", env.PROBE_TOKEN ?? "");
-  const office = PHASE7_TOOLS.get(tool);
-  const media = PHASE8_TOOLS.get(tool);
-  if (!PHASE6_TOOLS.has(tool) && !(office && String(env.OFFICE_TO_PDF_ENABLED) === "true") &&
+  const office = OFFICE_TOOLS.get(tool);
+  const media = MEDIA_TOOLS.get(tool);
+  if (!PDF_TOOLS.has(tool) && !(office && String(env.OFFICE_TO_PDF_ENABLED) === "true") &&
       !(media && mediaToolEnabled(env, tool)) && !(tool === "pipeline-probe" && stagingProbe)) {
     return json({ error: { code: "TOOL_UNAVAILABLE" } }, 422);
   }
   const options = validOptions(tool, body.options ?? {}, stagingProbe);
   if (!options) return json({ error: { code: "INVALID_OPTIONS" } }, 422);
-  const password = tool === "protect-pdf" && typeof body.password === "string" ? body.password : "";
-  if (tool === "protect-pdf" && (!password || new TextEncoder().encode(password).length > 127)) {
+  const password = PASSWORD_TOOLS.has(tool) && typeof body.password === "string" ? body.password : "";
+  if (PASSWORD_TOOLS.has(tool) && (!password || password.includes("\0") || new TextEncoder().encode(password).length > 127)) {
     return json({ error: { code: "INVALID_OPTIONS" } }, 422);
   }
-  if (tool === "protect-pdf" && (!env.PASSWORD_ENCRYPTION_SECRET || env.PASSWORD_ENCRYPTION_SECRET.length < 32)) {
+  if (PASSWORD_TOOLS.has(tool) && (!env.PASSWORD_ENCRYPTION_SECRET || env.PASSWORD_ENCRYPTION_SECRET.length < 32)) {
     return json({ error: { code: "GATEWAY_NOT_CONFIGURED" } }, 503);
   }
   const size = body.size;
@@ -434,7 +471,7 @@ async function createJob(request: Request, env: Env): Promise<Response> {
     return json({ error: { code: "INPUT_TOO_LARGE" } }, 413);
   }
   const filename = safeFilename(body.filename);
-  const mime = office ? office.mime : media ? (typeof body.mimeType === "string" && body.mimeType.startsWith("video/") ? body.mimeType : "") : body.mimeType === "application/pdf" ? "application/pdf" : "application/octet-stream";
+  const mime = office ? office.mime : media ? (typeof body.mimeType === "string" && (body.mimeType.startsWith(media.mimePrefix) || body.mimeType === "application/octet-stream") ? body.mimeType : "") : body.mimeType === "application/pdf" ? "application/pdf" : "application/octet-stream";
   if (office && (!filename.toLowerCase().endsWith(office.extension) || body.mimeType !== office.mime)) {
     return json({ error: { code: "UNSUPPORTED_MEDIA_TYPE" } }, 415);
   }
@@ -499,7 +536,7 @@ async function createJob(request: Request, env: Env): Promise<Response> {
     return json({ error: { code: "JOB_CREATE_FAILED" } }, 503);
   }
 
-  if (tool === "protect-pdf") {
+  if (PASSWORD_TOOLS.has(tool)) {
     try {
       const encrypted = await encryptPassword(env.PASSWORD_ENCRYPTION_SECRET!, password);
       await env.JOBS.put(passwordKeyForJob(id), encrypted, {
@@ -562,7 +599,7 @@ async function uploadInput(request: Request, env: Env, id: string): Promise<Resp
         .bind(id, Math.floor(Date.now() / 1000), declaredSize).run();
       return json({ error: { code: "CONTENT_LENGTH_MISMATCH" } }, 400);
     }
-    if (job.tool !== "pipeline-probe" && !PHASE7_TOOLS.has(job.tool) && !PHASE8_TOOLS.has(job.tool)) {
+    if (job.tool !== "pipeline-probe" && !OFFICE_TOOLS.has(job.tool) && !MEDIA_TOOLS.has(job.tool)) {
       const prefixObject = await env.JOBS.get(job.input_key, { range: { offset: 0, length: 5 } });
       const prefix = prefixObject ? await prefixObject.text() : "";
       if (!prefix.startsWith("%PDF-")) {
@@ -571,7 +608,7 @@ async function uploadInput(request: Request, env: Env, id: string): Promise<Resp
           .bind(id, Math.floor(Date.now() / 1000)).run();
         return json({ error: { code: "FILE_CONTENT_MISMATCH" } }, 415);
       }
-    } else if (PHASE7_TOOLS.has(job.tool)) {
+    } else if (OFFICE_TOOLS.has(job.tool)) {
       const prefixObject = await env.JOBS.get(job.input_key, { range: { offset: 0, length: 4 } });
       const prefix = prefixObject ? new Uint8Array(await prefixObject.arrayBuffer()) : new Uint8Array();
       if (prefix.length !== 4 || prefix[0] !== 0x50 || prefix[1] !== 0x4b || prefix[2] !== 0x03 || prefix[3] !== 0x04) {
@@ -649,7 +686,7 @@ async function deleteJob(env: Env, job: JobRow): Promise<Response> {
     await env.JOBS.delete([
       job.input_key,
       ...(job.output_key ? [job.output_key] : []),
-      ...(job.tool === "protect-pdf" ? [passwordKeyForJob(job.id)] : []),
+      ...(PASSWORD_TOOLS.has(job.tool) ? [passwordKeyForJob(job.id)] : []),
     ]);
     await env.DB.prepare("UPDATE jobs SET state='deleted', updated_at=?2, error_code=NULL WHERE id=?1")
       .bind(job.id, Math.floor(Date.now() / 1000)).run();
@@ -738,7 +775,7 @@ async function processMessage(env: Env, message: JobMessage): Promise<void> {
       await env.DB.prepare("UPDATE jobs SET error_code='INPUT_CLEANUP_PENDING', updated_at=?2 WHERE id=?1")
         .bind(job.id, Math.floor(Date.now() / 1000)).run();
     }
-    if (job.tool === "protect-pdf") await env.JOBS.delete(passwordKeyForJob(job.id));
+    if (PASSWORD_TOOLS.has(job.tool)) await env.JOBS.delete(passwordKeyForJob(job.id));
     return;
   }
 
@@ -751,7 +788,7 @@ async function processMessage(env: Env, message: JobMessage): Promise<void> {
   const serviceUrl = localProcessor ? localProcessorUrl(env) : cloudRunUrl(env.CLOUD_RUN_SERVICE_URL);
   const idToken = localProcessor ? "local-development-only" : await googleIdToken(env, serviceUrl);
   let pdfPassword: string | undefined;
-  if (job.tool === "protect-pdf") {
+  if (PASSWORD_TOOLS.has(job.tool)) {
     if (!env.PASSWORD_ENCRYPTION_SECRET) {
       await markFailed(env, job, "PASSWORD_SECRET_UNAVAILABLE");
       return;
@@ -854,7 +891,7 @@ async function processMessage(env: Env, message: JobMessage): Promise<void> {
     await env.DB.prepare("UPDATE jobs SET error_code='INPUT_CLEANUP_PENDING', updated_at=?2 WHERE id=?1")
       .bind(job.id, Math.floor(Date.now() / 1000)).run();
   }
-  if (job.tool === "protect-pdf") await env.JOBS.delete(passwordKeyForJob(job.id));
+  if (PASSWORD_TOOLS.has(job.tool)) await env.JOBS.delete(passwordKeyForJob(job.id));
 }
 
 async function processDeadLetter(env: Env, message: JobMessage) {
@@ -877,7 +914,7 @@ async function cleanupExpired(env: Env) {
         await env.JOBS.delete([
           job.input_key,
           ...(job.output_key ? [job.output_key] : []),
-          ...(job.tool === "protect-pdf" ? [passwordKeyForJob(job.id)] : []),
+          ...(PASSWORD_TOOLS.has(job.tool) ? [passwordKeyForJob(job.id)] : []),
         ]);
         continue;
       }
@@ -887,7 +924,7 @@ async function cleanupExpired(env: Env) {
           .bind(job.id, now).run();
         continue;
       }
-      await env.JOBS.delete([job.input_key, ...(job.output_key ? [job.output_key] : []), ...(job.tool === "protect-pdf" ? [passwordKeyForJob(job.id)] : [])]);
+      await env.JOBS.delete([job.input_key, ...(job.output_key ? [job.output_key] : []), ...(PASSWORD_TOOLS.has(job.tool) ? [passwordKeyForJob(job.id)] : [])]);
       await env.DB.prepare("UPDATE jobs SET state='deleted', updated_at=?2 WHERE id=?1")
         .bind(job.id, now).run();
       await gateCall(env, "release", { jobId: job.id });
@@ -900,6 +937,22 @@ async function cleanupExpired(env: Env) {
 }
 
 export class AdmissionGate extends DurableObject<Env> {
+  private limits() {
+    const num = (raw: string | undefined, fallback: number) => {
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+    };
+    return {
+      ipHourly: num(this.env.ADMISSION_IP_HOURLY_LIMIT, 3),
+      dailyJobs: num(this.env.ADMISSION_DAILY_JOBS, 4),
+      monthlyJobs: num(this.env.ADMISSION_MONTHLY_JOBS, 16),
+      dailyCompute: num(this.env.ADMISSION_DAILY_COMPUTE_SECONDS, 300),
+      monthlyCompute: num(this.env.ADMISSION_MONTHLY_COMPUTE_SECONDS, 1200),
+      dailyEgressBytes: num(this.env.ADMISSION_DAILY_EGRESS_MIB, 100) * 1024 * 1024,
+      monthlyEgressBytes: num(this.env.ADMISSION_MONTHLY_EGRESS_MIB, 400) * 1024 * 1024,
+    };
+  }
+
   async fetch(request: Request): Promise<Response> {
     if (request.method !== "POST") return json({ ok: false }, 405);
     let body: Record<string, unknown>;
@@ -938,16 +991,17 @@ export class AdmissionGate extends DurableObject<Env> {
       if (existing) return { ok: true, duplicate: true };
       if (!(await transaction.get<boolean>("admissions_enabled") ?? true)) return { ok: false, code: "ADMISSIONS_DISABLED" };
 
+      const limits = this.limits();
       const rateKey = `rate:${ipHash}`;
       const rate = (await transaction.get<number[]>(rateKey) ?? []).filter((stamp) => stamp > now - 3600);
-      if (rate.length >= 3) return { ok: false, code: "IP_RATE_LIMITED" };
+      if (rate.length >= limits.ipHourly) return { ok: false, code: "IP_RATE_LIMITED" };
       const daily = await transaction.get<GateUsage>(`usage:day:${day}`) ?? emptyUsage();
       const monthly = await transaction.get<GateUsage>(`usage:month:${month}`) ?? emptyUsage();
-      if (daily.reservedJobs + daily.usedJobs >= 4 || monthly.reservedJobs + monthly.usedJobs >= 16 ||
-          daily.reservedComputeSeconds + daily.usedComputeSeconds + computeSeconds > 300 ||
-          monthly.reservedComputeSeconds + monthly.usedComputeSeconds + computeSeconds > 1200 ||
-          daily.reservedEgressBytes + daily.usedEgressBytes + egressBytes > 100 * 1024 * 1024 ||
-          monthly.reservedEgressBytes + monthly.usedEgressBytes + egressBytes > 400 * 1024 * 1024) {
+      if (daily.reservedJobs + daily.usedJobs >= limits.dailyJobs || monthly.reservedJobs + monthly.usedJobs >= limits.monthlyJobs ||
+          daily.reservedComputeSeconds + daily.usedComputeSeconds + computeSeconds > limits.dailyCompute ||
+          monthly.reservedComputeSeconds + monthly.usedComputeSeconds + computeSeconds > limits.monthlyCompute ||
+          daily.reservedEgressBytes + daily.usedEgressBytes + egressBytes > limits.dailyEgressBytes ||
+          monthly.reservedEgressBytes + monthly.usedEgressBytes + egressBytes > limits.monthlyEgressBytes) {
         return { ok: false, code: "QUOTA_EXCEEDED" };
       }
       rate.push(now);

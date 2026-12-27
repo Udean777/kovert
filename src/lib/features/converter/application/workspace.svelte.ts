@@ -248,6 +248,7 @@ export function createConverterWorkspace(
   function selectWorksheet(id: string, worksheetName: string) {
     const job = state.jobs.find((item) => item.id === id);
     if (!job?.worksheetNames?.includes(worksheetName)) return;
+    state.showingComplete = false;
     updateJob(id, {
       selectedWorksheet: worksheetName,
       status: "ready",
@@ -304,12 +305,20 @@ export function createConverterWorkspace(
 
   async function convertAll() {
     if (busy()) return;
+    state.showingComplete = false;
     state.isConverting = true;
     state.downloadError = "";
     try {
       const pending = state.jobs.filter(
         (job) => job.status === "ready" || job.status === "error",
       );
+      for (const job of pending) {
+        updateJob(job.id, {
+          progress: 0,
+          error: undefined,
+          outputs: [],
+        });
+      }
       for (const job of pending) {
         const isMedia = job.kind === "audio" || job.kind === "video";
         updateJob(job.id, {

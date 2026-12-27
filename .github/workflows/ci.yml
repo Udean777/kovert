@@ -82,8 +82,12 @@ jobs:
         run: |
           bunx wrangler deploy \
             --dry-run \
-            --outdir "$RUNNER_TEMP/gateway-dist" \
+            --outdir "$RUNNER_TEMP/gateway-dist-staging" \
             --config gateway/wrangler.staging.jsonc
+          bunx wrangler deploy \
+            --dry-run \
+            --outdir "$RUNNER_TEMP/gateway-dist-prod" \
+            --config gateway/wrangler.jsonc
 
   backend-test:
     name: Test Suite (Backend Docker)

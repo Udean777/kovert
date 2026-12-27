@@ -1,4 +1,4 @@
-"""Office package guards and command construction for Phase 7."""
+"""Office package guards and command construction tests."""
 
 from __future__ import annotations
 

@@ -46,10 +46,21 @@ export type ToolOperation =
   | "video-to-gif"
   | "compress-pdf"
   | "protect-pdf"
+  | "unlock-pdf"
+  | "pdf-to-docx"
+  | "pdf-to-xlsx"
+  | "images-to-pdf"
+  | "compress-image"
+  | "resize-image"
+  | "ocr-pdf"
   | "docx-to-pdf"
   | "pptx-to-pdf"
   | "xlsx-to-pdf"
-  | "compress-video";
+  | "compress-video"
+  | "convert-video"
+  | "convert-audio"
+  | "trim-video"
+  | "mute-video";
 
 export interface ToolOperationConfig {
   minFiles?: number;
@@ -237,27 +248,27 @@ const TOOL_DEFINITIONS: readonly ConverterToolDefinition[] = [
     icon: "file-spreadsheet",
     accept: FILE_ACCEPT.data,
     acceptedSummary: {
-      en: "CSV, TSV, JSON, XLSX, XLS, ODS, and HTML tables",
-      id: "CSV, TSV, JSON, XLSX, XLS, ODS, dan tabel HTML",
+      en: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, and HTML tables",
+      id: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, dan tabel HTML",
     },
     copy: {
       en: {
         title: "Spreadsheet & Data Converter",
         description:
-          "Convert CSV, Excel (XLSX/XLS), ODS, JSON, TSV, and HTML tables.",
+          "Convert CSV, Excel, ODS, JSON, YAML, XML, TSV, and HTML tables.",
         seoTitle:
           "Spreadsheet & Data Converter | Kovert",
         seoDescription:
-          "Convert CSV, TSV, JSON, XLSX, XLS, ODS, and HTML tables locally in your browser.",
+          "Convert CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, and HTML tables locally in your browser.",
       },
       id: {
         title: "Konverter Tabel & Data",
         description:
-          "Konversi CSV, Excel (XLSX/XLS), ODS, JSON, TSV, dan tabel HTML.",
+          "Konversi CSV, Excel, ODS, JSON, YAML, XML, TSV, dan tabel HTML.",
         seoTitle:
           "Konverter Tabel & Data | Kovert",
         seoDescription:
-          "Konversi CSV, TSV, JSON, XLSX, XLS, ODS, dan tabel HTML secara lokal di browser.",
+          "Konversi CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, dan tabel HTML secara lokal di browser.",
       },
     },
   },
@@ -368,6 +379,69 @@ const TOOL_DEFINITIONS: readonly ConverterToolDefinition[] = [
     },
   },
   {
+    slug: "unlock-pdf", category: "pdf", kind: "pdf", featured: "shortcut", icon: "file-text",
+    operation: "unlock-pdf", accept: FILE_ACCEPT.pdf, processingMode: "server",
+    acceptedSummary: { en: "Locked PDF files up to 25 MB", id: "File PDF terkunci hingga 25 MB" },
+    copy: {
+      en: { title: "Unlock PDF", description: "Remove password protection from a PDF using its password.", seoTitle: "Unlock PDF | Kovert", seoDescription: "Remove a password from a PDF document." },
+      id: { title: "Buka Kunci PDF", description: "Hapus password dari PDF menggunakan password Anda.", seoTitle: "Buka Kunci PDF | Kovert", seoDescription: "Hapus password dari dokumen PDF." },
+    },
+  },
+  {
+    slug: "pdf-to-docx", category: "pdf", kind: "pdf", featured: "shortcut", icon: "file-type",
+    operation: "pdf-to-docx", accept: FILE_ACCEPT.pdf, processingMode: "server",
+    acceptedSummary: { en: "PDF files up to 25 MB → DOCX", id: "File PDF hingga 25 MB → DOCX" },
+    copy: {
+      en: { title: "PDF to Word", description: "Convert selectable-text PDFs into editable Word (.docx) files.", seoTitle: "PDF to Word Converter | Kovert", seoDescription: "Convert PDF documents to editable DOCX files with Kovert." },
+      id: { title: "PDF ke Word", description: "Ubah PDF berteks menjadi dokumen Word (.docx) yang bisa diedit.", seoTitle: "Konverter PDF ke Word | Kovert", seoDescription: "Konversi dokumen PDF menjadi DOCX dengan Kovert." },
+    },
+  },
+  {
+    slug: "pdf-to-xlsx", category: "pdf", kind: "pdf", featured: "shortcut", icon: "file-spreadsheet",
+    operation: "pdf-to-xlsx", accept: FILE_ACCEPT.pdf, processingMode: "server",
+    acceptedSummary: { en: "PDF files up to 25 MB → XLSX", id: "File PDF hingga 25 MB → XLSX" },
+    copy: {
+      en: { title: "PDF to Excel", description: "Extract tables from PDF pages into Excel (.xlsx) spreadsheets.", seoTitle: "PDF to Excel Converter | Kovert", seoDescription: "Extract tables from PDF documents to Excel XLSX with Kovert." },
+      id: { title: "PDF ke Excel", description: "Ekstrak tabel dari halaman PDF menjadi spreadsheet Excel (.xlsx).", seoTitle: "Konverter PDF ke Excel | Kovert", seoDescription: "Ekstrak tabel PDF ke Excel XLSX dengan Kovert." },
+    },
+  },
+  {
+    slug: "ocr-pdf", category: "pdf", kind: "pdf", featured: "shortcut", icon: "file-text",
+    operation: "ocr-pdf", accept: "application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp",
+    acceptedSummary: { en: "Scanned PDF (up to 5 pages) or Image → TXT", id: "PDF pindai (maks. 5 halaman) atau Gambar → TXT" },
+    copy: {
+      en: { title: "OCR PDF & Image", description: "Recognize text from scanned PDFs or images locally in your browser.", seoTitle: "OCR PDF & Image to Text | Kovert", seoDescription: "Extract text from scanned PDFs and images locally in your browser with OCR." },
+      id: { title: "OCR PDF & Gambar", description: "Kenali teks dari PDF hasil pindai atau gambar langsung di browser.", seoTitle: "OCR PDF & Gambar ke Teks | Kovert", seoDescription: "Ekstrak teks dari PDF hasil pindai dan gambar secara lokal di browser." },
+    },
+  },
+  {
+    slug: "images-to-pdf", category: "image", kind: "image", featured: "shortcut", icon: "image",
+    operation: "images-to-pdf", accept: "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp",
+    acceptedSummary: { en: "Multiple JPG, PNG, WebP → 1 PDF", id: "Banyak JPG, PNG, WebP → 1 PDF" },
+    copy: {
+      en: { title: "Images to Single PDF", description: "Combine multiple images into one multi-page PDF locally.", seoTitle: "Images to Single PDF | Kovert", seoDescription: "Combine multiple JPG, PNG, and WebP images into a single PDF locally in your browser." },
+      id: { title: "Gabungkan Gambar ke PDF", description: "Gabungkan banyak gambar menjadi satu PDF multi-halaman secara lokal.", seoTitle: "Gabungkan Gambar ke PDF | Kovert", seoDescription: "Gabungkan banyak gambar JPG, PNG, dan WebP menjadi satu PDF di browser." },
+    },
+  },
+  {
+    slug: "compress-image", category: "image", kind: "image", featured: "shortcut", icon: "image",
+    operation: "compress-image", accept: "image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif",
+    acceptedSummary: { en: "JPG, PNG, WebP, AVIF → smaller WebP/JPEG", id: "JPG, PNG, WebP, AVIF → WebP/JPEG lebih kecil" },
+    copy: {
+      en: { title: "Compress Image", description: "Reduce image file size with a live quality slider locally.", seoTitle: "Compress Image | Kovert", seoDescription: "Compress JPG, PNG, WebP, and AVIF images locally in your browser." },
+      id: { title: "Kompres Gambar", description: "Perkecil ukuran file gambar dengan pengaturan kualitas di browser.", seoTitle: "Kompres Gambar | Kovert", seoDescription: "Kompres gambar JPG, PNG, WebP, dan AVIF secara lokal di browser." },
+    },
+  },
+  {
+    slug: "resize-image", category: "image", kind: "image", featured: "shortcut", icon: "image",
+    operation: "resize-image", accept: "image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif",
+    acceptedSummary: { en: "JPG, PNG, WebP, AVIF → custom px or %", id: "JPG, PNG, WebP, AVIF → ukuran px atau %" },
+    copy: {
+      en: { title: "Resize Image", description: "Resize images by exact pixels or percentage with aspect lock.", seoTitle: "Resize Image | Kovert", seoDescription: "Resize JPG, PNG, WebP, and AVIF images locally in your browser." },
+      id: { title: "Ubah Ukuran Gambar", description: "Ubah resolusi gambar dalam piksel atau persentase secara lokal.", seoTitle: "Ubah Ukuran Gambar | Kovert", seoDescription: "Ubah ukuran gambar JPG, PNG, WebP, dan AVIF di browser." },
+    },
+  },
+  {
     slug: "docx-to-pdf", category: "document", kind: "docx", featured: "shortcut", icon: "file-type",
     operation: "docx-to-pdf", accept: ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document", processingMode: "server",
     acceptedSummary: { en: "Word documents (.docx) up to 25 MB", id: "Dokumen Word (.docx) hingga 25 MB" },
@@ -416,15 +490,53 @@ const TOOL_DEFINITIONS: readonly ConverterToolDefinition[] = [
       id: { title: "Video ke GIF", description: import.meta.env.VITE_MEDIA_FFMPEG_ENABLED === "true" ? "Buat GIF dari klip video di server." : "Buat GIF ringkas dari klip video singkat.", seoTitle: "Video ke GIF | Kovert", seoDescription: "Konversi klip video menjadi GIF dengan Kovert." },
     },
   },
-  ...(import.meta.env.VITE_MEDIA_FFMPEG_ENABLED === "true" ? [{
-    slug: "compress-video", category: "video", kind: "video", featured: "shortcut", icon: "film",
-    operation: "compress-video", processingMode: "server", accept: FILE_ACCEPT.video,
-    acceptedSummary: { en: "Video files up to 100 MB", id: "File video hingga 100 MB" },
-    copy: {
-      en: { title: "Compress Video", description: "Reduce MP4 video size on the server.", seoTitle: "Compress Video | Kovert", seoDescription: "Compress video files with Kovert." },
-      id: { title: "Kompres Video", description: "Kurangi ukuran video MP4 di server.", seoTitle: "Kompres Video | Kovert", seoDescription: "Kompres file video dengan Kovert." },
-    },
-  } satisfies ConverterToolDefinition] : []),
+  ...(import.meta.env.VITE_MEDIA_FFMPEG_ENABLED === "true" ? [
+    {
+      slug: "compress-video", category: "video", kind: "video", featured: "shortcut", icon: "film",
+      operation: "compress-video", processingMode: "server", accept: FILE_ACCEPT.video,
+      acceptedSummary: { en: "Video files up to 100 MB", id: "File video hingga 100 MB" },
+      copy: {
+        en: { title: "Compress Video", description: "Reduce MP4 video size on the server.", seoTitle: "Compress Video | Kovert", seoDescription: "Compress video files with Kovert." },
+        id: { title: "Kompres Video", description: "Kurangi ukuran video MP4 di server.", seoTitle: "Kompres Video | Kovert", seoDescription: "Kompres file video dengan Kovert." },
+      },
+    } satisfies ConverterToolDefinition,
+    {
+      slug: "convert-video-server", category: "video", kind: "video", featured: "shortcut", icon: "film",
+      operation: "convert-video", processingMode: "server", accept: FILE_ACCEPT.video,
+      acceptedSummary: { en: "Video files up to 100 MB → MP4, MOV, WebM", id: "File video hingga 100 MB → MP4, MOV, WebM" },
+      copy: {
+        en: { title: "Convert Video (100 MB)", description: "Convert large videos up to 100 MB to MP4, MOV, or WebM.", seoTitle: "Large Video Converter | Kovert", seoDescription: "Convert large video files up to 100 MB on the server with Kovert." },
+        id: { title: "Konversi Video (100 MB)", description: "Konversi video hingga 100 MB ke MP4, MOV, atau WebM di server.", seoTitle: "Konverter Video Besar | Kovert", seoDescription: "Konversi file video hingga 100 MB di server dengan Kovert." },
+      },
+    } satisfies ConverterToolDefinition,
+    {
+      slug: "convert-audio-server", category: "audio", kind: "audio", featured: "shortcut", icon: "music",
+      operation: "convert-audio", processingMode: "server", accept: FILE_ACCEPT.audio,
+      acceptedSummary: { en: "Audio files up to 100 MB → MP3, WAV, M4A, OGG, FLAC", id: "File audio hingga 100 MB → MP3, WAV, M4A, OGG, FLAC" },
+      copy: {
+        en: { title: "Convert Audio (100 MB)", description: "Convert large audio files up to 100 MB with custom bitrate.", seoTitle: "Large Audio Converter | Kovert", seoDescription: "Convert large audio files up to 100 MB on the server with Kovert." },
+        id: { title: "Konversi Audio (100 MB)", description: "Konversi audio hingga 100 MB dengan pilihan bitrate di server.", seoTitle: "Konverter Audio Besar | Kovert", seoDescription: "Konversi file audio hingga 100 MB di server dengan Kovert." },
+      },
+    } satisfies ConverterToolDefinition,
+    {
+      slug: "trim-video", category: "video", kind: "video", featured: "shortcut", icon: "film",
+      operation: "trim-video", processingMode: "server", accept: FILE_ACCEPT.video,
+      acceptedSummary: { en: "Video files up to 100 MB → trimmed MP4", id: "File video hingga 100 MB → potongan MP4" },
+      copy: {
+        en: { title: "Trim Video", description: "Cut a video clip by start and end time on the server.", seoTitle: "Trim Video | Kovert", seoDescription: "Trim video clips by start and end timestamps with Kovert." },
+        id: { title: "Potong Video", description: "Potong klip video berdasarkan waktu mulai dan selesai di server.", seoTitle: "Potong Video | Kovert", seoDescription: "Potong klip video berdasarkan waktu mulai dan selesai dengan Kovert." },
+      },
+    } satisfies ConverterToolDefinition,
+    {
+      slug: "mute-video", category: "video", kind: "video", featured: "shortcut", icon: "film",
+      operation: "mute-video", processingMode: "server", accept: FILE_ACCEPT.video,
+      acceptedSummary: { en: "Video files up to 100 MB → silent MP4", id: "File video hingga 100 MB → MP4 tanpa audio" },
+      copy: {
+        en: { title: "Mute Video", description: "Remove the audio track from a video file quickly.", seoTitle: "Mute Video | Kovert", seoDescription: "Remove audio from video files with Kovert." },
+        id: { title: "Hapus Audio Video", description: "Hilangkan suara dari file video secara cepat di server.", seoTitle: "Hapus Audio Video | Kovert", seoDescription: "Hapus track audio dari file video dengan Kovert." },
+      },
+    } satisfies ConverterToolDefinition,
+  ] : []),
   {
     slug: "pdf-to-jpg",
     category: "pdf",

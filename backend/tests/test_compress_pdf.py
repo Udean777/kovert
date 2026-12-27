@@ -1,4 +1,4 @@
-"""Tests for Phase 6 Compress PDF backend and Ghostscript presets."""
+"""Tests for Compress PDF backend and Ghostscript presets."""
 
 from __future__ import annotations
 

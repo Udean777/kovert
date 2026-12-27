@@ -1,4 +1,4 @@
-"""Ghostscript-backed PDF compression helper for Kovert Phase 6.
+"""Ghostscript-backed PDF compression helper for Kovert.
 
 Runs Ghostscript in an isolated per-job directory with fixed arguments,
 no shell interpolation, and strict preset allowlisting.

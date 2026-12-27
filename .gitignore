@@ -15,11 +15,13 @@ gateway/worker-configuration.d.ts
 .DS_Store
 Thumbs.db
 
-# Env
+# Env & local credentials
 .env
 .env.*
 !.env.example
 !.env.test
+*-key.json
+*.pem
 
 # Vite
 vite.config.js.timestamp-*

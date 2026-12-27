@@ -38,6 +38,7 @@
 </script>
 
 <header
+  style="view-transition-name: kovert-header"
   class="sticky top-0 z-40 w-full border-b border-border bg-surface/95 backdrop-blur-xs"
 >
   <div

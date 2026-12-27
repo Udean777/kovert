@@ -15,12 +15,14 @@ RUN apt-get update \
         libreoffice-calc-nogui=${LIBREOFFICE_VERSION} \
         libreoffice-impress-nogui=${LIBREOFFICE_VERSION} \
         fonts-liberation2 fonts-noto-core fonts-noto-cjk \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /usr/share/doc/* /usr/share/man/* /usr/share/info/* /tmp/*
 COPY requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
 COPY compress_pdf.py ./compress_pdf.py
 COPY protect_pdf.py ./protect_pdf.py
 COPY office_to_pdf.py ./office_to_pdf.py
+COPY pdf_interop.py ./pdf_interop.py
 COPY media_ffmpeg.py ./media_ffmpeg.py
 COPY main.py ./main.py
 

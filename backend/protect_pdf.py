@@ -1,4 +1,4 @@
-"""qpdf-backed PDF encryption for Kovert Phase 6."""
+"""qpdf-backed PDF encryption for Kovert."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def build_qpdf_command(
     user_password: str,
     owner_password: str,
 ) -> list[str]:
-    if not user_password or len(user_password.encode("utf-8")) > 127:
+    if not user_password or "\x00" in user_password or len(user_password.encode("utf-8")) > 127:
         raise ProtectPdfError(422, "INVALID_OPTIONS")
     if not owner_password:
         raise ProtectPdfError(422, "INVALID_OPTIONS")

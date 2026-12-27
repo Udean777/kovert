@@ -1,4 +1,4 @@
-"""Deterministic PDF fixture generators for local Phase 6 tests."""
+"""Deterministic PDF fixture generators for backend tests."""
 
 from __future__ import annotations
 

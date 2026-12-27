@@ -1,4 +1,4 @@
-"""Tests for Phase 6 Protect PDF backend."""
+"""Tests for Protect PDF backend."""
 
 from __future__ import annotations
 

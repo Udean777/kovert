@@ -139,11 +139,11 @@ export const marketingCopy = {
           icon: "pdf",
           title: "PDF",
           description:
-            "Merge, split, or rotate PDFs, export pages as images, or extract selectable text. Scanned pages need OCR, which is not included.",
+            "Merge, split, rotate, compress, protect, or unlock PDFs, export pages as images, or convert selectable PDFs to Word (DOCX), Excel (XLSX), or text.",
           input:
-            "PDF (merge, split, rotate, page export, or text extraction); image-to-PDF is in Images",
+            "PDF (merge, split, rotate, compress, protect, unlock, export, or text/table extraction)",
           output:
-            "PDF, ZIP (multiple split files), PNG, JPEG, WebP, AVIF, HEIC, BMP, TIFF, GIF, ICO, JPEG XL, selectable text",
+            "PDF, DOCX, XLSX, ZIP (multiple split files), PNG, JPEG, WebP, AVIF, HEIC, BMP, TIFF, GIF, ICO, JPEG XL, selectable text",
         },
         {
           eyebrow: "03 / DOCUMENT",
@@ -160,8 +160,8 @@ export const marketingCopy = {
           title: "Tables & spreadsheets",
           description:
             "Spreadsheet conversion uses one selected sheet and keeps visible values, not formulas or styling. JSON input must be a flat list of objects.",
-          input: "CSV, TSV, JSON, XLSX, XLS, ODS, HTML tables",
-          output: "CSV, TSV, JSON, XLSX, XLS, ODS, HTML tables",
+          input: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, HTML tables",
+          output: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, HTML tables",
         },
         {
           eyebrow: "05 / AUDIO",
@@ -439,11 +439,11 @@ export const marketingCopy = {
           icon: "pdf",
           title: "PDF",
           description:
-            "Gabungkan, pisahkan, atau putar PDF, ekspor halaman sebagai gambar, atau ambil teks yang dapat dipilih. Halaman hasil pindai memerlukan OCR yang belum tersedia.",
+            "Gabungkan, pisahkan, putar, kompres, lindungi, atau buka kunci PDF, ekspor halaman sebagai gambar, atau ubah PDF berteks ke Word (DOCX), Excel (XLSX), dan teks.",
           input:
-            "PDF (gabung, pisah, putar, ekspor halaman, atau ambil teks); gambar ke PDF ada di menu Gambar",
+            "PDF (gabung, pisah, putar, kompres, lindungi, buka kunci, ekspor, atau ekstraksi teks/tabel)",
           output:
-            "PDF, ZIP (beberapa file hasil pisah), PNG, JPEG, WebP, AVIF, HEIC, BMP, TIFF, GIF, ICO, JPEG XL, teks yang dapat dipilih",
+            "PDF, DOCX, XLSX, ZIP (beberapa file hasil pisah), PNG, JPEG, WebP, AVIF, HEIC, BMP, TIFF, GIF, ICO, JPEG XL, teks yang dapat dipilih",
         },
         {
           eyebrow: "03 / DOKUMEN",
@@ -460,8 +460,8 @@ export const marketingCopy = {
           title: "Tabel & spreadsheet",
           description:
             "Konversi spreadsheet memakai satu sheet terpilih dan mempertahankan nilai yang terlihat, bukan rumus atau gaya. JSON harus berupa daftar objek datar.",
-          input: "CSV, TSV, JSON, XLSX, XLS, ODS, tabel HTML",
-          output: "CSV, TSV, JSON, XLSX, XLS, ODS, tabel HTML",
+          input: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, tabel HTML",
+          output: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, tabel HTML",
         },
         {
           eyebrow: "05 / AUDIO",

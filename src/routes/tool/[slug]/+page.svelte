@@ -5,6 +5,11 @@
   import PdfOperationWorkspace from "$lib/features/converter/ui/PdfOperationWorkspace.svelte";
   import MediaShortcutWorkspace from "$lib/features/converter/ui/MediaShortcutWorkspace.svelte";
   import ProtectPdfWorkspace from "$lib/features/converter/ui/ProtectPdfWorkspace.svelte";
+  import UnlockPdfWorkspace from "$lib/features/converter/ui/UnlockPdfWorkspace.svelte";
+  import PdfToOfficeWorkspace from "$lib/features/converter/ui/PdfToOfficeWorkspace.svelte";
+  import ImagesToPdfWorkspace from "$lib/features/converter/ui/ImagesToPdfWorkspace.svelte";
+  import ImageUtilityWorkspace from "$lib/features/converter/ui/ImageUtilityWorkspace.svelte";
+  import OcrWorkspace from "$lib/features/converter/ui/OcrWorkspace.svelte";
   import CompressPdfWorkspace from "$lib/features/converter/ui/CompressPdfWorkspace.svelte";
   import OfficeToPdfWorkspace from "$lib/features/converter/ui/OfficeToPdfWorkspace.svelte";
   import ServerMediaWorkspace from "$lib/features/converter/ui/ServerMediaWorkspace.svelte";
@@ -35,12 +40,22 @@
 
 <main class="flex flex-1 flex-col">
   {#key tool.slug}
-    {#if tool.processingMode === "server" && (tool.operation === "extract-audio" || tool.operation === "video-to-gif" || tool.operation === "compress-video")}
+    {#if tool.processingMode === "server" && (tool.operation === "extract-audio" || tool.operation === "video-to-gif" || tool.operation === "compress-video" || tool.operation === "convert-video" || tool.operation === "convert-audio" || tool.operation === "trim-video" || tool.operation === "mute-video")}
       <ServerMediaWorkspace operation={tool.operation} title={copy.title} />
     {:else if tool.operation === "extract-audio" || tool.operation === "video-to-gif"}
       <MediaShortcutWorkspace operation={tool.operation} title={copy.title} />
     {:else if tool.operation === "protect-pdf"}
       <ProtectPdfWorkspace />
+    {:else if tool.operation === "unlock-pdf"}
+      <UnlockPdfWorkspace />
+    {:else if tool.operation === "pdf-to-docx" || tool.operation === "pdf-to-xlsx"}
+      <PdfToOfficeWorkspace operation={tool.operation} />
+    {:else if tool.operation === "images-to-pdf"}
+      <ImagesToPdfWorkspace />
+    {:else if tool.operation === "compress-image" || tool.operation === "resize-image"}
+      <ImageUtilityWorkspace operation={tool.operation} />
+    {:else if tool.operation === "ocr-pdf"}
+      <OcrWorkspace />
     {:else if tool.operation === "compress-pdf"}
       <CompressPdfWorkspace />
     {:else if tool.operation === "docx-to-pdf" || tool.operation === "pptx-to-pdf" || tool.operation === "xlsx-to-pdf"}

@@ -309,3 +309,13 @@ signed URLs, or full request bodies. The gateway stores a sanitized display
 filename in D1 for a later download response. The Protect PDF workspace states
 that server processing is used and that the file and encrypted password expire
 within 15 minutes.
+
+## Production deployment status
+
+On 2026-12-27 WIB, dedicated production resources were provisioned and verified:
+
+- **Cloudflare Worker (`kovert-gateway`)**: `https://kovert-gateway.sajudinmaruf.workers.dev` via `gateway/wrangler.jsonc`
+- **Production D1 (`kovert-jobs`) & R2 (`kovert-jobs`) & Queues (`kovert-processing`, `kovert-processing-dlq`)**: provisioned in APAC with migrations `0001_jobs.sql`, `0002_office_tools.sql`, and `0003_media_tools.sql` applied (`kovert-jobs-staging` also received `0003_media_tools.sql`).
+- **Admission quotas (production)**: `20` requests/IP/hour, `500` jobs/day, `10,000` jobs/month, `30,000` compute seconds/day, `600,000` compute seconds/month, `5,120` MiB/day, and `102,400` MiB/month.
+- **Cloud Run (`kovert-processor`)**: deployed from the Cloud Build image (`35 passed in 36.66s` in `office-test`), `512Mi` memory, `150s` timeout, concurrency `1`, max `1` instance, restricted to `kovert-gateway` service account (`roles/run.invoker`).
+- **Live smoke tests**: `healthz` (`200`), `xlsx-to-pdf` on both staging and production (`create 201`, `upload 200`, `submit 202`, `completed`, `download 200` `8,206 B` `%PDF-`, `delete 200`), and `extract-audio` on production (`completed`, `download 200` `17,598 B` MP3, `delete 200`) all passed. Both `OFFICE_TO_PDF_ENABLED` and `MEDIA_FFMPEG_ENABLED` are enabled across Cloud Run, Worker, and GitHub Actions variables.
