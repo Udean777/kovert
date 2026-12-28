@@ -2,8 +2,8 @@
 
 This app is a statically deployed SvelteKit site. Existing conversion tools run
 in the user's browser. A separate, opt-in server pipeline in `gateway/` and
-`backend/` is being prepared for server-only tools; it does not change the local
-processing path or upload local jobs automatically.
+`backend/` is a separate SvelteKit processor for server-only tools. It does not
+change the local processing path or upload local jobs automatically.
 
 ## Current structure
 
@@ -37,12 +37,12 @@ src/
 static/                                 # Files that need stable public URLs (favicon, manifest, robots.txt)
 docs/                                   # Project decisions and contributor docs
 gateway/                                # Cloudflare Worker API, D1 migration, Queues, admission gate
-backend/                                # Private Cloud Run processor image
+backend/                                # SvelteKit TypeScript processor for private Cloud Run
 ```
 
 ## Server processing boundary
 
-The planned Phase 5 pipeline uses a Cloudflare Worker as the public API and
+The Phase 5 pipeline uses a Cloudflare Worker as the public API and
 admission boundary, D1 for durable job metadata, a private R2 bucket for job
 objects, Queues for bounded asynchronous work, and a private Cloud Run service
 for processing. Cloud Run invocation is restricted to the gateway identity.
@@ -51,13 +51,15 @@ limit, and exposes token-protected status, download, and deletion endpoints.
 Server tools must opt into this flow explicitly; local tools remain in the
 browser and never fall back to server processing on failure.
 
-`backend/` contains the Phase 6 PDF engines and the Phase 7 Office-to-PDF
-processor. Compress PDF, Protect PDF, and DOCX/PPTX/XLSX-to-PDF use explicit
-server job routes; browser-local tools never fall back to server processing.
-Office conversion is guarded by `OFFICE_TO_PDF_ENABLED`, which remains off in
-staging until the Office fixture matrix and deployment checks pass. Keep staging
-and production resource names, credentials, and secrets separate. Never log
-input names, file bytes, passwords, access tokens, or download URLs.
+`backend/` contains the TypeScript PDF, Office, and media engines behind the
+versioned SvelteKit `/v1/process` route. Compress PDF, Protect PDF, and
+DOCX/PPTX/XLSX-to-PDF use explicit server job routes; browser-local tools never
+fall back to server processing.
+Office and media processing use matching feature flags in the Worker and
+processor. Both are enabled in staging and production after fixture and
+end-to-end checks; the pipeline probe remains disabled. Keep staging and
+production resource names, credentials, and secrets separate. Never log input
+names, file bytes, passwords, access tokens, or download URLs.
 
 ## Where conversion code belongs
 

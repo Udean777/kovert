@@ -10,7 +10,7 @@
     "traces": { "enabled": true, "head_sampling_rate": 0.1 }
   },
   "vars": {
-    "CLOUD_RUN_SERVICE_URL": "https://kovert-processor-zknktlfgxa-uc.a.run.app",
+    "CLOUD_RUN_SERVICE_URL": "https://kovert-processor-ts-525235946138.us-central1.run.app",
     "CORS_ORIGINS": "https://kovert.pages.dev",
     "STAGE_PROBE_ENABLED": "false",
     "OFFICE_TO_PDF_ENABLED": "true",

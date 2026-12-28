@@ -99,5 +99,5 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build and run backend test target
-        run: docker build -f backend/Dockerfile --target office-test -t kovert-processor-test backend
+      - name: Build backend check, test, and production target
+        run: docker build -f backend/Dockerfile --target build -t kovert-processor-test backend

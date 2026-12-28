@@ -1,42 +1,44 @@
-FROM python:3.12-slim-bookworm AS runtime
+FROM node:24-bookworm-slim AS native-base
 
 ARG LIBREOFFICE_VERSION=4:7.4.7-1+deb12u14
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PORT=8080
-
-WORKDIR /app
 RUN apt-get update \
     && apt-get install --no-install-recommends -y \
-        ghostscript qpdf \
-        ffmpeg \
+        ghostscript qpdf ffmpeg \
         libreoffice-writer-nogui=${LIBREOFFICE_VERSION} \
         libreoffice-calc-nogui=${LIBREOFFICE_VERSION} \
         libreoffice-impress-nogui=${LIBREOFFICE_VERSION} \
         fonts-liberation2 fonts-noto-core fonts-noto-cjk \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /usr/share/doc/* /usr/share/man/* /usr/share/info/* /tmp/*
-COPY requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
-COPY compress_pdf.py ./compress_pdf.py
-COPY protect_pdf.py ./protect_pdf.py
-COPY office_to_pdf.py ./office_to_pdf.py
-COPY pdf_interop.py ./pdf_interop.py
-COPY media_ffmpeg.py ./media_ffmpeg.py
-COPY main.py ./main.py
+
+FROM oven/bun:1.4.5 AS bun-binary
+
+FROM native-base AS build
+
+WORKDIR /app
+COPY --from=bun-binary /usr/local/bin/bun /usr/local/bin/bun
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
+COPY . ./
+RUN bun run check && bun test && bun run build
+
+FROM build AS production-dependencies
+RUN bun install --frozen-lockfile --production
+
+FROM native-base AS runtime
+
+ENV HOST=0.0.0.0 \
+    PORT=8080 \
+    BODY_SIZE_LIMIT=104857600 \
+    NODE_ENV=production
+
+WORKDIR /app
+COPY --from=build /app/build ./build
+COPY --from=build /app/package.json ./package.json
+COPY --from=production-dependencies /app/node_modules ./node_modules
 
 RUN useradd --system --uid 10001 --no-create-home appuser
 USER 10001:10001
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
-
-FROM runtime AS office-test
-USER root
-COPY requirements-test.txt ./requirements-test.txt
-RUN pip install --no-cache-dir --disable-pip-version-check -r requirements-test.txt
-COPY tests/ ./tests/
-USER 10001:10001
-RUN python -m pytest -p no:cacheprovider -q tests/
-
-FROM runtime AS final
+CMD ["node", "build"]

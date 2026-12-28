@@ -1,8 +1,8 @@
-# Server pipeline staging
+# Server pipeline
 
-Wave 2 Phase 5 prepares the server boundary without advertising server tools.
-The browser-local tools continue to run only in the browser. Staging uses a
-Cloudflare Worker, D1, private R2, Queues, and a private Cloud Run processor.
+The browser-local tools continue to run only in the browser. Server jobs use a
+Cloudflare Worker, D1, private R2, Queues, and a private SvelteKit processor on
+Cloud Run.
 
 ## Staging resource map
 
@@ -13,7 +13,7 @@ Cloudflare Worker, D1, private R2, Queues, and a private Cloud Run processor.
 | R2 Standard | `kovert-jobs-staging` | Private input and output objects |
 | Queue | `kovert-processing-staging` | Bounded processing work |
 | Queue DLQ | `kovert-processing-staging-dlq` | Retry exhaustion cleanup |
-| Cloud Run | `kovert-processor-staging` | Private processor; `us-central1`, max 1 instance, concurrency 1 |
+| Cloud Run | `kovert-processor-ts-staging` | Private TypeScript processor; `us-central1`, max 1 instance, concurrency 1 |
 
 The staging D1 database and both queues are provisioned. D1 is in APAC with
 replication disabled, and the Phase 5 schema is applied. The R2 Standard bucket
@@ -22,10 +22,10 @@ expiry backstop. The Worker is deployed with D1, R2, Queue, and Durable Object
 bindings; secrets are installed. The probe is disabled after a successful
 end-to-end staging smoke test.
 
-Production resources and credentials are not provisioned by this staging
-configuration. The Worker uses native D1, R2, Queue, and Durable Object
-bindings; no R2 access key is stored in the app. Deploy the Worker only after
-the staging database ID and Cloud Run URL replace their placeholders.
+Production has separate Worker, D1, R2, Queue, and Cloud Run resources. Keep
+resource URLs, credentials, and secrets separate between environments. Each
+Worker points to its matching private processor and uses native D1, R2, Queue,
+and Durable Object bindings; no R2 access key is stored in the app.
 
 ## Phase 5 smoke status
 
@@ -69,84 +69,21 @@ The local admin token is stored in ignored `.env` as
 The Worker refuses job creation or admin changes when required secrets are
 missing. `STAGE_PROBE_ENABLED` stays `false` after the timeout gate. Compress
 PDF and Protect PDF are Phase 6 tools. Office-to-PDF tools are guarded by the
-`OFFICE_TO_PDF_ENABLED` Worker variable and backend environment variable. The
+`OFFICE_TO_PDF_ENABLED` Worker variable and processor environment variable. The
 frontend also requires `VITE_OFFICE_TO_PDF_ENABLED=true` at build time. The
-backend flag is explicitly `false`; keep the Worker and frontend flags off
-until the end-to-end Office staging smoke tests pass.
+existing Worker and processor flags were preserved during the TypeScript
+cutover; the probe remains disabled.
 
-The backend Dockerfile has an `office-test` target that installs pinned test
-dependencies, generates DOCX/PPTX/XLSX fixtures with text, tables, images, and a
-spreadsheet print area, converts them with the image's LibreOffice, and checks
-page count, extracted text, embedded images, and `qpdf --check`:
+The TypeScript processor Dockerfile runs type checking, the Bun test suite, and
+the SvelteKit production build in its build stage. Build the processor image
+from the repository root with:
 
 ```sh
-docker build -f backend/Dockerfile --target office-test -t kovert-processor-office-test backend
+docker build -f backend/Dockerfile -t kovert-processor:local backend
 ```
 
-This target must pass before enabling the Office flags. A host without Docker,
-LibreOffice, and qpdf can run the package-validation tests, but the three
-conversion cases are skipped.
-
-## Phase 7 local fixture status
-
-On 2026-12-26 WIB, the `linux/amd64` `office-test` Docker target passed all 15
-tests, including the conversion matrix. The deterministic local fixtures model
-common document layouts without using user files:
-
-- DOCX: three pages with headings/body text, a table, an embedded image, and
-  explicit page breaks, Japanese text, and Latin text. The PDF retained all
-  page markers and table text, and embedded a Noto Sans CJK font for Japanese.
-- PPTX: three slides with slide text, a table, and an embedded image. The PDF
-  retained the slide markers and table text, and embedded a Noto Sans CJK font
-  for Japanese and Latin text on the first slide.
-- XLSX: Summary and Details sheets, values, a `SUM` formula, a chart, print
-  areas, and landscape/fit-to-page settings. The PDF retained both sheet
-  markers and the calculated value `84`.
-- Wide XLSX: ten columns without explicit print scaling. The processor applied
-  landscape and fit-to-width settings; all columns rendered on one landscape
-  page and the first/last column markers remained selectable.
-
-Each PDF matched its expected page count, retained the expected text, and
-passed `qpdf --check`; DOCX/PPTX PDFs also retained embedded images. The PPTX
-fixture's table column was widened after Cloud Build exposed marker wrapping in
-LibreOffice text extraction. The corrected fixture and CJK/wide-sheet additions
-passed all 15 tests locally. This gives repeatable coverage of common structures,
-but is not evidence of broad fidelity across documents created by different
-Office applications. Wide sheets with explicit fixed-scale printing retain those
-user settings; the new defaults apply only when fit-to-width is not configured.
-
-The runtime target built successfully as `kovert-processor:phase7-cjk`. Noto
-CJK adds about 93 MB to the Docker apt-install layer; its installed font
-directory is 89 MB. The test target adds only test dependencies beyond runtime.
-The tested image remains local; staging resources and feature flags were not
-changed during this work.
-
-Additional local verification against the `kovert-processor:phase7` runtime
-container (`linux/amd64`, 512 MiB memory limit) on 2026-12-26 WIB confirmed:
-
-- **`xlsx-to-pdf` HTTP boundary (`/v1/process`)**: `workbook.xlsx` (7,382 B)
-  converted to `workbook.pdf` (16,412 B, HTTP 200, 11.04s wall, 10,993 ms
-  compute) with 2 pages (`Summary` & `Details`), calculated value `84`, chart
-  labels, clean container logs, and `qpdf --check` OK.
-- **Error & guard matrix** (all rejected in <70 ms before invoking LibreOffice):
-  `OFFICE_TO_PDF_ENABLED=false` (`501 ENGINE_NOT_READY`), macro-bearing package
-  (`415 UNSUPPORTED_ACTIVE_CONTENT`), external `.rels` (`415 EXTERNAL_RESOURCES_UNSUPPORTED`),
-  external spreadsheet `WEBSERVICE()` formula (`415 EXTERNAL_RESOURCES_UNSUPPORTED`),
-  corrupt non-ZIP (`415 FILE_CONTENT_MISMATCH`), wrong OOXML type
-  (`422 FILE_CONTENT_MISMATCH`), and >50 MiB uncompressed ZIP expansion
-  (`413 DOCUMENT_TOO_COMPLEX`).
-- **Varied layout & fidelity limits**:
-  - Multi-feature DOCX (headers/footers, narrow margins, numbered lists, nested
-    tables, accented Latin) preserved structure and text cleanly (1 page,
-    10.80s, `qpdf --check` OK). The refreshed DOCX/PPTX fixtures with
-    `日本語テキスト` and Latin text now retain selectable Japanese text and
-    embed Noto Sans CJK fonts; all 15 local Office tests pass.
-  - 16:9 widescreen PPTX preserved slide aspect ratio (`960x540pt`), bullets,
-    tables, and embedded images (2 pages, 11.18s, `qpdf --check` OK).
-  - Wide 10-column XLSX without print scaling now defaults to landscape and
-    fit-to-width. The local fixture renders all columns on one landscape page,
-    keeps first/last column markers selectable, and passes `qpdf --check`.
-    Existing explicit fixed-scale page setup remains untouched.
+The image includes LibreOffice, Ghostscript, qpdf, and FFmpeg so the conversion
+fixtures exercise the same native tools used by the processor.
 
 ## Local UI-to-Worker-to-backend smoke status
 
@@ -171,94 +108,20 @@ fixture; the downloaded PDF passed `qpdf --check`. Protect PDF completed with a
 Both jobs completed in one attempt with no stored error. The Protect PDF
 password was handled by the local Worker and was not included in the job row.
 
-## Phase 8 local FFmpeg tools
+## Media tools
 
-The local processor supports `extract-audio`, `video-to-gif`, and `compress-video`
-when `MEDIA_FFMPEG_ENABLED=true`. The gateway needs the same flag, and the
-frontend must be built with `VITE_MEDIA_FFMPEG_ENABLED=true` to route the MP4 to
-MP3 and Video to GIF shortcuts through the server workspace. With the frontend
-flag off, those shortcuts continue to use the existing browser worker. The
-Compress Video card is included only when the frontend flag is on.
+The processor supports `extract-audio`, `video-to-gif`, `compress-video`,
+`convert-video`, `trim-video`, and `mute-video` behind
+`MEDIA_FFMPEG_ENABLED`. The Worker and processor flags are enabled in staging
+and production; the frontend flag controls whether the corresponding shortcuts
+use the server workspace. The browser worker remains the path when frontend
+server flags are off.
 
-The current local caps are 100 MB input, 10 minutes source duration, 25 MB
-output, 8 media streams, 3840×2160 maximum dimensions, and a 90-second FFmpeg
-process timeout. Inputs are limited to MP4, MOV, M4V, WebM, MKV, or AVI with
-allowlisted video/audio codecs. GIF clips are limited to 30 seconds, widths of
-320/480/640 pixels, and 5/8/10/12/15 fps. Compression presets are `balanced`
-and `smaller`. The admission gate reserves 100 compute seconds per media job.
-
-Apply `gateway/migrations/0003_media_tools.sql` only to the local D1 database
-for local testing. `MEDIA_FFMPEG_ENABLED` remains false in the staging Worker
-configuration; individual tools can be disabled with a comma-separated
-`MEDIA_FFMPEG_DISABLED_TOOLS` list. The global admission kill switch remains
-available through the existing admin API. This implementation does not deploy
-or test staging.
-
-On 2026-12-26 WIB, local Worker → Queue → processor → download smoke tests
-completed for all three tools. Each job returned create `201`, upload `200`,
-submit `202`, download `200`, and ended `completed` in one attempt without an
-error. Outputs were MP3 (33,480 B), GIF (157,966 B), and compressed MP4
-(29,216 B). The backend Docker suite passed 35 tests. The built local arm64
-runtime image is 1.62 GB; reduce it before staging deployment.
-
-The local failure-path follow-up verified `extract-audio` with a silent video:
-create `201`, upload `200`, submit `202`, then `failed` with
-`AUDIO_TRACK_REQUIRED` after one attempt. The immediate post-failure check found
-the uploaded R2 input absent; no output object was created. Terminal
-failures now delete their input immediately, and the scheduled sweep retries
-cleanup for failed jobs if that deletion encounters an R2 error. A local SQLite
-trigger fault-injected one R2 delete failure: the input remained, then the next
-scheduled sweep removed it while preserving the job's `failed` state, original
-error code, and attempt count. Separate local processor checks passed for
-corrupt media, unsupported codec, duration over 10 minutes, and an invalid GIF
-range. Gateway pre-admission checks rejected invalid GIF options, a declared
-input over 100 MB, and an unsupported container without reserving admission.
-The post-change queue end-to-end and cleanup retry checks used a temporary
-isolated local state; no staging resource was used.
-
-The local Queue/DLQ check used a processor stub returning `503`. Wrangler moved
-the message to `kovert-processing-staging-dlq` after 3 failed attempts; D1
-recorded `state=failed`, `error_code=RETRY_EXHAUSTED`, and
-`attempt_count=3`. The R2 input was absent and no output was stored. A
-per-request trace matched 3 processor calls to the 3 D1 attempts. One earlier
-untraced all-`503` run counted 7 stub requests despite the same D1 attempt count;
-that discrepancy did not recur in the traced run and remains an observation to
-watch during a future local retry check.
-
-## Phase 7 staging smoke status
-
-On 2026-12-26 WIB, a bounded staging smoke test temporarily enabled
-`OFFICE_TO_PDF_ENABLED=true` on `kovert-processor-staging` and
-`kovert-gateway-staging`. The first `POST /v1/jobs` attempt surfaced a missing
-D1 `jobs.tool` `CHECK` constraint migration (`HTTP 503 JOB_CREATE_FAILED`).
-Migration `gateway/migrations/0002_office_tools.sql` was added and applied to
-`kovert-jobs-staging`, preserving all 12 prior rows.
-
-After applying the migration, two end-to-end staging conversions completed
-within the existing 512 MiB memory limit and 150-second timeout:
-
-- **DOCX (`docx-to-pdf`)**: `create 201`, `upload 200`, `submit 202`,
-  `completed` (1 attempt, 11.33s Cloud Run latency, 12s reconciled compute,
-  37,421 B input -> 19,470 B `layout.pdf`). Downloaded PDF had 3 pages, all
-  expected text markers, embedded images, and passed `qpdf --check`. Explicit
-  `DELETE` returned `200`, post-delete download returned `409`, and both R2
-  input/output objects were absent.
-- **PPTX (`pptx-to-pdf`)**: `create 201`, `upload 200`, `submit 202`,
-  `completed` (1 attempt, 5.03s Cloud Run latency, 6s reconciled compute,
-  30,916 B input -> 10,351 B `slides.pdf`). Downloaded PDF had 3 pages, all
-  expected text markers, embedded images, and passed `qpdf --check`. Explicit
-  `DELETE` returned `200`, post-delete download returned `409`, and both R2
-  input/output objects were absent.
-- **XLSX (`xlsx-to-pdf`)**: deferred by the 3-jobs/hour per-IP admission limit
-  (`HTTP 429 IP_RATE_LIMITED`) because the pre-migration failed create consumed
-  one rolling-hour slot. Re-run one `xlsx-to-pdf` staging smoke test after the
-  1-hour window clears (~12:51 WIB / 05:51 UTC).
-
-Cloud Run logs showed HTTP 200 responses with no filenames, input bytes, or
-secrets logged. Both backend and Worker `OFFICE_TO_PDF_ENABLED` flags were
-restored to `false` after the smoke run; frontend flags remain off. The
-remaining `xlsx-to-pdf` staging smoke test and broader, permission-cleared
-document review remain outstanding.
+Media inputs are limited to 100 MiB, 10 minutes, 8 streams, and 3840×2160;
+outputs are limited to 25 MiB, and FFmpeg processes time out after 90 seconds.
+GIF clips are limited to 30 seconds, widths of 320/480/640 pixels, and
+5/8/10/12/15 fps. Compression presets are `balanced` and `smaller`. The
+admission gate reserves 100 compute seconds per media job.
 
 ## Contract and limits
 
@@ -310,12 +173,40 @@ filename in D1 for a later download response. The Protect PDF workspace states
 that server processing is used and that the file and encrypted password expire
 within 15 minutes.
 
-## Production deployment status
+## TypeScript processor migration status
 
-On 2026-12-27 WIB, dedicated production resources were provisioned and verified:
+On 2026-12-27 WIB, the processor was migrated to a separate SvelteKit
+`adapter-node` app built with strict TypeScript. Cloud Build produced the
+Linux/amd64 image
+`kovert-processor:ts-migration-20261227-r3`
+(`sha256:cdf3f94afa0f15d80637c0d73c6716e717427bdce99710d68295b4884e930201`).
+Its build passed strict type checking, 14 Bun tests, and the SvelteKit
+production build. Job envelopes and processing inputs use discriminated unions
+with an exhaustive tool switch. The container exercised PDF
+protection/unlocking/compression, PDF to
+DOCX/XLSX, DOCX/PPTX/XLSX to PDF through LibreOffice, and all seven media tools.
+The runtime image audit found Node 24 and the required native tools.
 
-- **Cloudflare Worker (`kovert-gateway`)**: `https://kovert-gateway.sajudinmaruf.workers.dev` via `gateway/wrangler.jsonc`
-- **Production D1 (`kovert-jobs`) & R2 (`kovert-jobs`) & Queues (`kovert-processing`, `kovert-processing-dlq`)**: provisioned in APAC with migrations `0001_jobs.sql`, `0002_office_tools.sql`, and `0003_media_tools.sql` applied (`kovert-jobs-staging` also received `0003_media_tools.sql`).
-- **Admission quotas (production)**: `20` requests/IP/hour, `500` jobs/day, `10,000` jobs/month, `30,000` compute seconds/day, `600,000` compute seconds/month, `5,120` MiB/day, and `102,400` MiB/month.
-- **Cloud Run (`kovert-processor`)**: deployed from the Cloud Build image (`35 passed in 36.66s` in `office-test`), `512Mi` memory, `150s` timeout, concurrency `1`, max `1` instance, restricted to `kovert-gateway` service account (`roles/run.invoker`).
-- **Live smoke tests**: `healthz` (`200`), `xlsx-to-pdf` on both staging and production (`create 201`, `upload 200`, `submit 202`, `completed`, `download 200` `8,206 B` `%PDF-`, `delete 200`), and `extract-audio` on production (`completed`, `download 200` `17,598 B` MP3, `delete 200`) all passed. Both `OFFICE_TO_PDF_ENABLED` and `MEDIA_FFMPEG_ENABLED` are enabled across Cloud Run, Worker, and GitHub Actions variables.
+Cloud Run now has private TypeScript services `kovert-processor-ts-staging`
+and `kovert-processor-ts`, each with 512 MiB memory, a 150-second timeout,
+concurrency 1, max 1 instance, and invoke access only for its corresponding
+gateway service account. Staging and production Workers now point to these
+services. The legacy Cloud Run services and their `v1`/`v2` image tags were
+deleted after cutover. Legacy application and test files have been removed from
+`backend/`.
+
+End-to-end jobs completed through the staging Worker for `compress-pdf`
+(889-byte output), `xlsx-to-pdf` (8,229-byte PDF), and `convert-audio`
+(33,062-byte MP3). Production completed the same tools (`compress-pdf` 888 B,
+`xlsx-to-pdf` 8,229 B, `convert-audio` 33,062 B). Each run covered create,
+upload, queue processing, status polling, download, output validation, and
+delete. An initial response-header mismatch was fixed by explicitly sending
+`Content-Length` from the processor, which the Worker requires.
+
+The staging admission gate allows three jobs per client IP per hour. The
+container fixture matrix covers every enabled tool; the staging and production
+smoke runs cover one PDF, one Office, and one media job each without changing
+the admission limits.
+
+The reusable API smoke helper is `backend/scripts/staging-smoke.ts`; set
+`KOVERT_GATEWAY_URL` to select staging or production. README remains unchanged.

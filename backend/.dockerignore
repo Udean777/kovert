@@ -1,7 +1,10 @@
-__pycache__/
-*.py[cod]
-.venv/
+node_modules
+.svelte-kit
+build
+.git
+.venv
+venv
 .env
 .env.*
 !.env.example
-tmp/
+*.log
