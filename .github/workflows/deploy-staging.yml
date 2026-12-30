@@ -160,20 +160,20 @@ jobs:
           case "$CSP_STAGING_REPORT_ONLY" in
             true)
               bun run build:report-only
-              if rg -qi '^Content-Security-Policy:' build/_headers; then
+              if grep -Eqi '^Content-Security-Policy:' build/_headers; then
                 echo "::error::Staging Report-Only build still has an enforced CSP header"
                 exit 1
               fi
-              rg -qi '^Content-Security-Policy-Report-Only:' build/_headers
-              if rg -l -i 'http-equiv="content-security-policy"' build -g '*.html'; then
+              grep -Eqi '^Content-Security-Policy-Report-Only:' build/_headers
+              if grep -Eilr --include='*.html' 'http-equiv="content-security-policy"' build; then
                 echo "::error::Staging Report-Only build still has an enforced CSP meta tag"
                 exit 1
               fi
               ;;
             false)
               bun run build
-              rg -qi '^Content-Security-Policy:' build/_headers
-              if rg -qi '^Content-Security-Policy-Report-Only:' build/_headers; then
+              grep -Eqi '^Content-Security-Policy:' build/_headers
+              if grep -Eqi '^Content-Security-Policy-Report-Only:' build/_headers; then
                 echo "::error::Enforcing staging build unexpectedly contains Report-Only"
                 exit 1
               fi
@@ -218,12 +218,12 @@ jobs:
           curl --fail --location --silent --show-error --dump-header "$HEADERS" --output "$BODY" "$DEPLOY_URL/"
           case "$CSP_STAGING_REPORT_ONLY" in
             true)
-              rg -qi '^content-security-policy-report-only:' "$HEADERS"
-              if rg -qi '^content-security-policy:' "$HEADERS"; then
+              grep -Eqi '^content-security-policy-report-only:' "$HEADERS"
+              if grep -Eqi '^content-security-policy:' "$HEADERS"; then
                 echo "::error::Staging Pages response has an enforcing CSP header"
                 exit 1
               fi
-              if rg -qi 'http-equiv="content-security-policy"' "$BODY"; then
+              if grep -Eqi 'http-equiv="content-security-policy"' "$BODY"; then
                 echo "::error::Staging Pages HTML has an enforcing CSP meta tag"
                 exit 1
               fi
@@ -234,12 +234,12 @@ jobs:
               }
               ;;
             false)
-              rg -qi '^content-security-policy:' "$HEADERS"
-              if rg -qi '^content-security-policy-report-only:' "$HEADERS"; then
+              grep -Eqi '^content-security-policy:' "$HEADERS"
+              if grep -Eqi '^content-security-policy-report-only:' "$HEADERS"; then
                 echo "::error::Staging Pages is still serving a Report-Only CSP"
                 exit 1
               fi
-              rg -qi 'http-equiv="content-security-policy"' "$BODY"
+              grep -Eqi 'http-equiv="content-security-policy"' "$BODY"
               ;;
             *)
               echo "::error::CSP_STAGING_REPORT_ONLY must be true or false"
@@ -251,15 +251,17 @@ jobs:
         if: always()
         env:
           CSP_MODE: ${{ vars.CSP_STAGING_REPORT_ONLY || 'true' }}
-          DEPLOY_URL: ${{ steps.pages.outputs.deploy_url }}
+          DEPLOY_URL: ${{ steps.pages.outputs.deploy_url || 'not deployed' }}
+          REPORT_ENDPOINT: ${{ vars.STAGING_GATEWAY_URL || 'https://kovert-gateway-staging.sajudinmaruf.workers.dev' }}/csp-report
         run: |
+          MODE=Enforcement
+          if [[ "$CSP_MODE" == "true" ]]; then
+            MODE=Report-Only
+          fi
           {
-            echo "## Staging Pages CSP"
-            echo ""
-            echo "- **Mode:** $([ "$CSP_MODE" = "true" ] && echo Report-Only || echo Enforcement)"
-            echo "- **Preview URL:** ${DEPLOY_URL}"
-            echo "- **Report endpoint:** `${{ vars.STAGING_GATEWAY_URL || 'https://kovert-gateway-staging.sajudinmaruf.workers.dev' }}/csp-report`"
-            echo "- **Observation:** Cloudflare Worker logs use the `csp_violation` event name."
+            printf '%s\n' '## Staging Pages CSP' ''
+            printf '%s\n' "- **Mode:** ${MODE}" "- **Preview URL:** ${DEPLOY_URL}" "- **Report endpoint:** ${REPORT_ENDPOINT}"
+            printf '%s\n' '- **Observation:** Cloudflare Worker logs use the csp_violation event name.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   smoke-staging:

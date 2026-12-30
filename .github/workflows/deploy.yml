@@ -39,12 +39,12 @@ jobs:
           curl --fail --location --silent --show-error \
             --dump-header "$HEADERS" --output "$BODY" \
             "https://dev.${PAGES_PROJECT}.pages.dev/"
-          rg -qi '^content-security-policy:' "$HEADERS"
-          if rg -qi '^content-security-policy-report-only:' "$HEADERS"; then
+          grep -Eqi '^content-security-policy:' "$HEADERS"
+          if grep -Eqi '^content-security-policy-report-only:' "$HEADERS"; then
             echo "::error::Staging Pages is still serving a Report-Only CSP"
             exit 1
           fi
-          rg -qi 'http-equiv="content-security-policy"' "$BODY"
+          grep -Eqi 'http-equiv="content-security-policy"' "$BODY"
 
   deploy-web:
     name: Deploy Web (Cloudflare Pages)
