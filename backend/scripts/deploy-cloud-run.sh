@@ -86,7 +86,7 @@ IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/cloud-run-source-deploy/${
 if [[ "$SKIP_BUILD" == "false" ]]; then
   gcloud builds submit \
     --project "$GCP_PROJECT_ID" \
-    --service-account "$GCP_CLOUD_BUILD_SERVICE_ACCOUNT" \
+    --service-account "projects/${GCP_PROJECT_ID}/serviceAccounts/${GCP_CLOUD_BUILD_SERVICE_ACCOUNT}" \
     --gcs-log-dir "$GCP_CLOUD_BUILD_LOGS_DIR" \
     --tag "$IMAGE" \
     backend
