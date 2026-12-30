@@ -39,8 +39,8 @@ jobs:
           curl --fail --location --silent --show-error \
             --dump-header "$HEADERS" --output "$BODY" \
             "https://dev.${PAGES_PROJECT}.pages.dev/"
-          grep -Eqi '^content-security-policy:' "$HEADERS"
-          if grep -Eqi '^content-security-policy-report-only:' "$HEADERS"; then
+          grep -Eqi '^[[:space:]]*content-security-policy:' "$HEADERS"
+          if grep -Eqi '^[[:space:]]*content-security-policy-report-only:' "$HEADERS"; then
             echo "::error::Staging Pages is still serving a Report-Only CSP"
             exit 1
           fi

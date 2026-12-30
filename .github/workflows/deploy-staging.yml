@@ -160,11 +160,11 @@ jobs:
           case "$CSP_STAGING_REPORT_ONLY" in
             true)
               bun run build:report-only
-              if grep -Eqi '^Content-Security-Policy:' build/_headers; then
+              if grep -Eqi '^[[:space:]]*Content-Security-Policy:' build/_headers; then
                 echo "::error::Staging Report-Only build still has an enforced CSP header"
                 exit 1
               fi
-              grep -Eqi '^Content-Security-Policy-Report-Only:' build/_headers
+              grep -Eqi '^[[:space:]]*Content-Security-Policy-Report-Only:' build/_headers
               if grep -Eilr --include='*.html' 'http-equiv="content-security-policy"' build; then
                 echo "::error::Staging Report-Only build still has an enforced CSP meta tag"
                 exit 1
@@ -172,8 +172,8 @@ jobs:
               ;;
             false)
               bun run build
-              grep -Eqi '^Content-Security-Policy:' build/_headers
-              if grep -Eqi '^Content-Security-Policy-Report-Only:' build/_headers; then
+              grep -Eqi '^[[:space:]]*Content-Security-Policy:' build/_headers
+              if grep -Eqi '^[[:space:]]*Content-Security-Policy-Report-Only:' build/_headers; then
                 echo "::error::Enforcing staging build unexpectedly contains Report-Only"
                 exit 1
               fi
@@ -218,8 +218,8 @@ jobs:
           curl --fail --location --silent --show-error --dump-header "$HEADERS" --output "$BODY" "$DEPLOY_URL/"
           case "$CSP_STAGING_REPORT_ONLY" in
             true)
-              grep -Eqi '^content-security-policy-report-only:' "$HEADERS"
-              if grep -Eqi '^content-security-policy:' "$HEADERS"; then
+              grep -Eqi '^[[:space:]]*content-security-policy-report-only:' "$HEADERS"
+              if grep -Eqi '^[[:space:]]*content-security-policy:' "$HEADERS"; then
                 echo "::error::Staging Pages response has an enforcing CSP header"
                 exit 1
               fi
@@ -234,8 +234,8 @@ jobs:
               }
               ;;
             false)
-              grep -Eqi '^content-security-policy:' "$HEADERS"
-              if grep -Eqi '^content-security-policy-report-only:' "$HEADERS"; then
+              grep -Eqi '^[[:space:]]*content-security-policy:' "$HEADERS"
+              if grep -Eqi '^[[:space:]]*content-security-policy-report-only:' "$HEADERS"; then
                 echo "::error::Staging Pages is still serving a Report-Only CSP"
                 exit 1
               fi
