@@ -10,7 +10,6 @@ set -euo pipefail
 : "${IMAGE_TAG:?IMAGE_TAG is required}"
 SKIP_BUILD=${SKIP_BUILD:-false}
 GCP_CLOUD_BUILD_SERVICE_ACCOUNT=${GCP_CLOUD_BUILD_SERVICE_ACCOUNT:-kovert-cloudbuild-staging@${GCP_PROJECT_ID}.iam.gserviceaccount.com}
-GCP_CLOUD_BUILD_LOGS_DIR=${GCP_CLOUD_BUILD_LOGS_DIR:-gs://${GCP_PROJECT_ID}_cloudbuild/logs}
 
 if [[ ! "$GCP_GATEWAY_INVOKER_SERVICE_ACCOUNT" =~ ^[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.iam\.gserviceaccount\.com$ ]]; then
   echo "::error::GCP_GATEWAY_INVOKER_SERVICE_ACCOUNT is not a service account email"
@@ -27,10 +26,6 @@ fi
 if [[ "$SKIP_BUILD" == "false" ]]; then
   if ! [[ "$GCP_CLOUD_BUILD_SERVICE_ACCOUNT" =~ ^[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.iam\.gserviceaccount\.com$ ]]; then
     echo "::error::GCP_CLOUD_BUILD_SERVICE_ACCOUNT is not a service account email"
-    exit 1
-  fi
-  if ! [[ "$GCP_CLOUD_BUILD_LOGS_DIR" =~ ^gs://[A-Za-z0-9._-]+(/[^[:space:]]*)?$ ]]; then
-    echo "::error::GCP_CLOUD_BUILD_LOGS_DIR must be a Google Cloud Storage path"
     exit 1
   fi
 fi
@@ -87,8 +82,8 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
   gcloud builds submit \
     --project "$GCP_PROJECT_ID" \
     --service-account "projects/${GCP_PROJECT_ID}/serviceAccounts/${GCP_CLOUD_BUILD_SERVICE_ACCOUNT}" \
-    --gcs-log-dir "$GCP_CLOUD_BUILD_LOGS_DIR" \
-    --tag "$IMAGE" \
+    --config backend/cloudbuild.yaml \
+    --substitutions "_IMAGE=${IMAGE}" \
     backend
 fi
 gcloud run deploy "$GCP_CLOUD_RUN_SERVICE" \
