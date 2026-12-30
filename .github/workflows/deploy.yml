@@ -13,20 +13,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Validate deployment
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  csp-rollout-gate:
+    name: Require staging CSP enforcement
+    needs: validate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check reviewed staging CSP rollout
+        env:
+          CSP_STAGING_REPORT_ONLY: ${{ vars.CSP_STAGING_REPORT_ONLY || 'true' }}
+          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'kovert' }}
+        run: |
+          set -euo pipefail
+          if [ "$CSP_STAGING_REPORT_ONLY" != "false" ]; then
+            echo "::error::Production is blocked until staging CSP reports are reviewed, valid violations are fixed, and staging is rerun with CSP_STAGING_REPORT_ONLY=false."
+            exit 1
+          fi
+          HEADERS="$RUNNER_TEMP/staging-csp-headers.txt"
+          BODY="$RUNNER_TEMP/staging-csp-body.html"
+          curl --fail --location --silent --show-error \
+            --dump-header "$HEADERS" --output "$BODY" \
+            "https://dev.${PAGES_PROJECT}.pages.dev/"
+          rg -qi '^content-security-policy:' "$HEADERS"
+          if rg -qi '^content-security-policy-report-only:' "$HEADERS"; then
+            echo "::error::Staging Pages is still serving a Report-Only CSP"
+            exit 1
+          fi
+          rg -qi 'http-equiv="content-security-policy"' "$BODY"
+
   deploy-web:
     name: Deploy Web (Cloudflare Pages)
+    needs: [validate, csp-rollout-gate, deploy-gateway]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.11"
+          bun-version: "1.4.5"
 
       - name: Validate Cloudflare credentials
         env:
@@ -69,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           DEPLOY_LOG="$RUNNER_TEMP/wrangler-pages-deploy.log"
-          bunx wrangler pages deploy build \
+          bun run wrangler pages deploy build \
             --project-name="$PAGES_PROJECT" \
             --branch=main \
             --commit-dirty=true 2>&1 | tee "$DEPLOY_LOG"
@@ -94,18 +128,19 @@ jobs:
 
   deploy-gateway:
     name: Deploy Gateway (Cloudflare Worker + D1)
+    needs: [validate, csp-rollout-gate, deploy-backend]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.3.11"
+          bun-version: "1.4.5"
 
       - name: Validate Cloudflare Worker credentials
         env:
@@ -125,52 +160,252 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
         run: |
           set -euo pipefail
-          echo y | bunx wrangler d1 migrations apply kovert-jobs --remote --config gateway/wrangler.jsonc
-          bunx wrangler deploy --config gateway/wrangler.jsonc
+          echo y | bun run wrangler d1 migrations apply kovert-jobs --remote --config gateway/wrangler.jsonc
+          bun run wrangler deploy --config gateway/wrangler.jsonc
 
-  deploy-backend:
-    name: Deploy Backend (Cloud Run)
+  deploy-backend-staging:
+    name: Deploy Backend (Staging Gate)
+    needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - name: Check GCP credentials
-        id: gcp_check
+      - name: Validate staging Workload Identity Federation configuration
         env:
-          HAS_GCP_SA_KEY: ${{ secrets.GCP_SA_KEY != '' }}
+          GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_STAGING_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_STAGING_DEPLOY_SERVICE_ACCOUNT }}
         run: |
-          echo "configured=$HAS_GCP_SA_KEY" >> "$GITHUB_OUTPUT"
-          if [ "$HAS_GCP_SA_KEY" != "true" ]; then
-            echo "::notice::Skipping Cloud Run deploy because GCP_SA_KEY secret is not configured."
+          set -euo pipefail
+          test -n "$GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER" || {
+            echo "::error::Missing GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER repository variable"
+            exit 1
+          }
+          test -n "$GCP_STAGING_DEPLOY_SERVICE_ACCOUNT" || {
+            echo "::error::Missing GCP_STAGING_DEPLOY_SERVICE_ACCOUNT repository variable"
+            exit 1
+          }
+          if ! [[ "$GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER" =~ ^projects/[0-9]+/locations/global/workloadIdentityPools/[A-Za-z0-9._-]+/providers/[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER must be a full provider resource name using the project number"
+            exit 1
+          fi
+          if ! [[ "$GCP_STAGING_DEPLOY_SERVICE_ACCOUNT" =~ ^[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.iam\.gserviceaccount\.com$ ]]; then
+            echo "::error::GCP_STAGING_DEPLOY_SERVICE_ACCOUNT is not a service account email"
+            exit 1
           fi
 
       - name: Checkout repository
-        if: steps.gcp_check.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud for staging
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
+          workload_identity_provider: ${{ vars.GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_STAGING_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
+
+      - name: Build and deploy staging processor
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+          GCP_CLOUD_RUN_SERVICE: ${{ vars.GCP_STAGING_CLOUD_RUN_SERVICE || 'kovert-processor-ts-staging' }}
+          GCP_PROCESSOR_IMAGE: ${{ vars.GCP_PROCESSOR_IMAGE || 'kovert-processor' }}
+          GCP_GATEWAY_INVOKER_SERVICE_ACCOUNT: ${{ vars.GCP_GATEWAY_STAGING_INVOKER_SERVICE_ACCOUNT }}
+          GATEWAY_CONFIG: gateway/wrangler.staging.jsonc
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}
+        run: bash backend/scripts/deploy-cloud-run.sh
+
+  deploy-gateway-staging:
+    name: Deploy Gateway (Staging Gate)
+    needs: [validate, deploy-backend-staging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Validate staging Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_STAGING_API_TOKEN secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply staging D1 migrations and deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          echo y | bun run wrangler d1 migrations apply kovert-jobs-staging --remote --config gateway/wrangler.staging.jsonc
+          bun run wrangler deploy --config gateway/wrangler.staging.jsonc
+
+  smoke-staging:
+    name: Smoke Test Staging Before Production
+    needs: [deploy-backend-staging, deploy-gateway-staging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install smoke-test dependencies
+        run: bun install --frozen-lockfile
+        working-directory: backend
+
+      - name: Run staging API smoke tests
+        env:
+          KOVERT_GATEWAY_URL: ${{ vars.STAGING_GATEWAY_URL || 'https://kovert-gateway-staging.sajudinmaruf.workers.dev' }}
+        run: bun scripts/staging-smoke.ts
+        working-directory: backend
+
+      - name: Record staging gate result
+        if: always()
+        env:
+          SMOKE_RESULT: ${{ job.status }}
+          DEPLOY_SHA: ${{ github.sha }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}
+        run: |
+          {
+            echo "## Staging Gate Before Production"
+            echo ""
+            echo "- **Result:** ${SMOKE_RESULT}"
+            echo "- **Deployment commit:** ${DEPLOY_SHA}"
+            echo "- **Processor image tag:** ${IMAGE_TAG}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-backend:
+    name: Deploy Backend (Cloud Run)
+    needs: [smoke-staging, csp-rollout-gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      previous_revision: ${{ steps.cloud-run.outputs.previous_revision }}
+      current_revision: ${{ steps.cloud-run.outputs.current_revision }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Validate Workload Identity Federation configuration
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          test -n "$GCP_WORKLOAD_IDENTITY_PROVIDER" || {
+            echo "::error::Missing GCP_WORKLOAD_IDENTITY_PROVIDER repository variable"
+            exit 1
+          }
+          test -n "$GCP_DEPLOY_SERVICE_ACCOUNT" || {
+            echo "::error::Missing GCP_DEPLOY_SERVICE_ACCOUNT repository variable"
+            exit 1
+          }
+          if ! [[ "$GCP_WORKLOAD_IDENTITY_PROVIDER" =~ ^projects/[0-9]+/locations/global/workloadIdentityPools/[A-Za-z0-9._-]+/providers/[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::GCP_WORKLOAD_IDENTITY_PROVIDER must be a full provider resource name using the project number"
+            exit 1
+          fi
+          if ! [[ "$GCP_DEPLOY_SERVICE_ACCOUNT" =~ ^[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.iam\.gserviceaccount\.com$ ]]; then
+            echo "::error::GCP_DEPLOY_SERVICE_ACCOUNT is not a service account email"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Authenticate to Google Cloud
-        if: steps.gcp_check.outputs.configured == 'true'
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          project_id: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
-        if: steps.gcp_check.outputs.configured == 'true'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
 
       - name: Build and deploy Cloud Run processor
-        if: steps.gcp_check.outputs.configured == 'true'
+        id: cloud-run
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
           GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
-          IMAGE_TAG: ${{ github.sha }}
+          GCP_CLOUD_RUN_SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE || 'kovert-processor-ts' }}
+          GCP_PROCESSOR_IMAGE: ${{ vars.GCP_PROCESSOR_IMAGE || 'kovert-processor' }}
+          GCP_GATEWAY_INVOKER_SERVICE_ACCOUNT: ${{ vars.GCP_GATEWAY_INVOKER_SERVICE_ACCOUNT }}
+          GATEWAY_CONFIG: gateway/wrangler.jsonc
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}
+          SKIP_BUILD: "true"
+        run: bash backend/scripts/deploy-cloud-run.sh
+
+  smoke-production:
+    name: Smoke Test Production API
+    needs: [deploy-web, deploy-gateway, deploy-backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install smoke-test dependencies
+        run: bun install --frozen-lockfile
+        working-directory: backend
+
+      - name: Run production API smoke tests
+        env:
+          KOVERT_GATEWAY_URL: ${{ vars.VITE_GATEWAY_URL || 'https://kovert-gateway.sajudinmaruf.workers.dev' }}
+        run: bun scripts/staging-smoke.ts
+        working-directory: backend
+
+      - name: Record production verification
+        if: always()
+        env:
+          SMOKE_RESULT: ${{ job.status }}
+          DEPLOY_SHA: ${{ github.sha }}
+          PREVIOUS_REVISION: ${{ needs.deploy-backend.outputs.previous_revision }}
+          CURRENT_REVISION: ${{ needs.deploy-backend.outputs.current_revision }}
         run: |
-          set -euo pipefail
-          IMAGE="us-central1-docker.pkg.dev/${GCP_PROJECT_ID}/cloud-run-source-deploy/kovert-processor:${IMAGE_TAG}"
-          gcloud builds submit --project "$GCP_PROJECT_ID" --tag "$IMAGE" backend
-          gcloud run deploy kovert-processor \
-            --project "$GCP_PROJECT_ID" \
-            --region "$GCP_REGION" \
-            --image "$IMAGE" \
-            --set-env-vars "PIPELINE_PROBE_ENABLED=false,COMPRESS_PDF_ENABLED=true,PROTECT_PDF_ENABLED=true,OFFICE_TO_PDF_ENABLED=true,MEDIA_FFMPEG_ENABLED=true,PDF_INTEROP_ENABLED=true"
+          {
+            echo "## Production API Smoke Test"
+            echo ""
+            echo "- **Result:** ${SMOKE_RESULT}"
+            echo "- **Deployment commit:** ${DEPLOY_SHA}"
+            echo "- **Previous Cloud Run revision:** ${PREVIOUS_REVISION}"
+            echo "- **Current Cloud Run revision:** ${CURRENT_REVISION}"
+          } >> "$GITHUB_STEP_SUMMARY"

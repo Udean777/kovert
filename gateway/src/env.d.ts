@@ -4,6 +4,7 @@ interface Env {
   PROBE_TOKEN?: string;
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
   PASSWORD_ENCRYPTION_SECRET?: string;
+  CSP_REPORTING_ENABLED?: string;
   LOCAL_PROCESSOR_MODE?: string;
   LOCAL_PROCESSOR_URL?: string;
   MEDIA_FFMPEG_ENABLED?: string;

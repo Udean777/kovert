@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="only light" />
     <meta name="darkreader-lock" />
+    %sveltekit.head%
     <script>
       try {
         const theme = localStorage.getItem("kovert-theme");
@@ -32,7 +33,6 @@
         // Preferences are optional; the app remains usable when storage is unavailable.
       }
     </script>
-    %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">
     <div style="display: contents">%sveltekit.body%</div>

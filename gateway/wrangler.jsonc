@@ -7,10 +7,10 @@
   "workers_dev": true,
   "observability": {
     "enabled": true,
-    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 },
   },
   "vars": {
-    "CLOUD_RUN_SERVICE_URL": "https://kovert-processor-ts-525235946138.us-central1.run.app",
+    "CLOUD_RUN_SERVICE_URL": "https://kovert-processor-ts-zknktlfgxa-uc.a.run.app",
     "CORS_ORIGINS": "https://kovert.pages.dev",
     "STAGE_PROBE_ENABLED": "false",
     "OFFICE_TO_PDF_ENABLED": "true",
@@ -22,26 +22,24 @@
     "ADMISSION_DAILY_COMPUTE_SECONDS": "30000",
     "ADMISSION_MONTHLY_COMPUTE_SECONDS": "600000",
     "ADMISSION_DAILY_EGRESS_MIB": "5120",
-    "ADMISSION_MONTHLY_EGRESS_MIB": "102400"
+    "ADMISSION_MONTHLY_EGRESS_MIB": "102400",
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "kovert-jobs",
       "database_id": "a129222b-355a-41d4-85d8-78f8cf791d83",
-      "migrations_dir": "migrations"
-    }
+      "migrations_dir": "migrations",
+    },
   ],
-  "r2_buckets": [
-    { "binding": "JOBS", "bucket_name": "kovert-jobs" }
-  ],
+  "r2_buckets": [{ "binding": "JOBS", "bucket_name": "kovert-jobs" }],
   "durable_objects": {
-    "bindings": [{ "name": "ADMISSION_GATE", "class_name": "AdmissionGate" }]
+    "bindings": [{ "name": "ADMISSION_GATE", "class_name": "AdmissionGate" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AdmissionGate"] }],
   "queues": {
     "producers": [
-      { "binding": "PROCESSING_QUEUE", "queue": "kovert-processing" }
+      { "binding": "PROCESSING_QUEUE", "queue": "kovert-processing" },
     ],
     "consumers": [
       {
@@ -50,14 +48,14 @@
         "max_batch_timeout": 1,
         "max_retries": 2,
         "max_concurrency": 1,
-        "dead_letter_queue": "kovert-processing-dlq"
+        "dead_letter_queue": "kovert-processing-dlq",
       },
       {
         "queue": "kovert-processing-dlq",
         "max_batch_size": 1,
-        "max_batch_timeout": 1
-      }
-    ]
+        "max_batch_timeout": 1,
+      },
+    ],
   },
-  "triggers": { "crons": ["*/5 * * * *"] }
+  "triggers": { "crons": ["*/5 * * * *"] },
 }

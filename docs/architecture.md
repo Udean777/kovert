@@ -1,9 +1,9 @@
 # Frontend architecture
 
-This app is a statically deployed SvelteKit site. Existing conversion tools run
-in the user's browser. A separate, opt-in server pipeline in `gateway/` and
-`backend/` is a separate SvelteKit processor for server-only tools. It does not
-change the local processing path or upload local jobs automatically.
+This app is a statically deployed SvelteKit site. Most conversion tools run in
+the user's browser. A separate server-job pipeline in `gateway/` and `backend/`
+handles selected PDF, Office-to-PDF, and larger media tools. It does not change
+the local processing path or upload local jobs automatically.
 
 ## Current structure
 
@@ -42,7 +42,7 @@ backend/                                # SvelteKit TypeScript processor for pri
 
 ## Server processing boundary
 
-The Phase 5 pipeline uses a Cloudflare Worker as the public API and
+The server pipeline uses a Cloudflare Worker as the public API and
 admission boundary, D1 for durable job metadata, a private R2 bucket for job
 objects, Queues for bounded asynchronous work, and a private Cloud Run service
 for processing. Cloud Run invocation is restricted to the gateway identity.
@@ -51,15 +51,27 @@ limit, and exposes token-protected status, download, and deletion endpoints.
 Server tools must opt into this flow explicitly; local tools remain in the
 browser and never fall back to server processing on failure.
 
+Staging and production have separate Workers, D1 databases, R2 buckets, Queues,
+and Cloud Run services: `kovert-processor-ts-staging` and
+`kovert-processor-ts`. PDF and Office inputs are capped at 25 MiB; server media
+inputs are capped at 100 MiB; outputs are capped at 25 MiB. Successful jobs
+delete their input after processing. Job and download access expires after 15
+minutes, with a scheduled cleanup sweep for expired objects and failed deletes.
+See [the server pipeline runbook](server-pipeline.md) for exact resource names,
+environment variables, deployment gates, and rollback steps.
+
 `backend/` contains the TypeScript PDF, Office, and media engines behind the
-versioned SvelteKit `/v1/process` route. Compress PDF, Protect PDF, and
-DOCX/PPTX/XLSX-to-PDF use explicit server job routes; browser-local tools never
-fall back to server processing.
+versioned SvelteKit `/v1/process` route. Compress PDF, Protect PDF, Unlock PDF,
+and PDF-to-Word/Excel use explicit server job routes. Office-to-PDF and larger
+media routes are exposed when their matching frontend build-time flags are on;
+browser-local tools never fall back to server processing.
 Office and media processing use matching feature flags in the Worker and
 processor. Both are enabled in staging and production after fixture and
-end-to-end checks; the pipeline probe remains disabled. Keep staging and
-production resource names, credentials, and secrets separate. Never log input
-names, file bytes, passwords, access tokens, or download URLs.
+end-to-end checks; the pipeline probe remains disabled. The frontend also has
+build-time visibility flags, which default to disabled in CI until explicitly
+set. Keep staging and production resource names, credentials, and secrets
+separate. Never log input names, file bytes, passwords, access tokens, or
+download URLs.
 
 ## Where conversion code belongs
 

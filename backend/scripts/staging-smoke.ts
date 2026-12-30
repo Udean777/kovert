@@ -1,14 +1,11 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import * as XLSX from "xlsx";
 
-const execFileAsync = promisify(execFile);
-const gatewayUrl = process.env.KOVERT_GATEWAY_URL ??
-  "https://kovert-gateway-staging.sajudinmaruf.workers.dev";
+const gatewayUrl = (process.env.KOVERT_GATEWAY_URL ??
+  "https://kovert-gateway-staging.sajudinmaruf.workers.dev").replace(/\/+$/u, "");
 const selectedTools = new Set(process.argv.slice(2));
 const temporaryDirectory = await mkdtemp(path.join(tmpdir(), "kovert-ts-staging-"));
 
@@ -47,9 +44,7 @@ try {
 
   if (selectedTools.size === 0 || selectedTools.has("convert-audio")) {
     const audioPath = path.join(temporaryDirectory, "tone.wav");
-    await execFileAsync("ffmpeg", [
-      "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", audioPath,
-    ]);
+    await writeFile(audioPath, makeToneWav());
     await runJob("convert-audio", "tone.wav", "audio/wav", await readFile(audioPath), {
       format: "mp3",
       bitrate: "128k",
@@ -154,4 +149,30 @@ async function makePdf(): Promise<Uint8Array> {
   const font = await document.embedFont(StandardFonts.Helvetica);
   page.drawText("Kovert TypeScript staging fixture", { x: 40, y: 740, font, size: 16 });
   return document.save();
+}
+
+function makeToneWav(): Buffer {
+  const sampleRate = 8_000;
+  const sampleCount = sampleRate * 2;
+  const dataBytes = sampleCount * 2;
+  const wav = Buffer.alloc(44 + dataBytes);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + dataBytes, 4);
+  wav.write("WAVE", 8);
+  wav.write("fmt ", 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(dataBytes, 40);
+
+  for (let index = 0; index < sampleCount; index += 1) {
+    const sample = Math.sin((2 * Math.PI * 440 * index) / sampleRate) * 0.25;
+    wav.writeInt16LE(Math.round(sample * 32_767), 44 + index * 2);
+  }
+  return wav;
 }
