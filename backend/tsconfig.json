@@ -1,6 +1,12 @@
 {
-  "extends": "./.svelte-kit/tsconfig.json",
+  "extends": "$app/tsconfig",
+  "include": ["src", "tests", "scripts", "vite.config.ts"],
+  "exclude": ["build", ".svelte-kit", "node_modules"],
   "compilerOptions": {
+    "paths": {
+      "$lib": ["./src/lib"],
+      "$lib/*": ["./src/lib/*"]
+    },
     "allowJs": true,
     "checkJs": true,
     "esModuleInterop": true,
@@ -10,6 +16,6 @@
     "sourceMap": true,
     "strict": true,
     "moduleResolution": "bundler",
-    "types": ["bun", "node"]
+    "types": ["$app/types", "bun", "node"]
   }
 }

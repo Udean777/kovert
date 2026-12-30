@@ -4,6 +4,11 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [
-    sveltekit({ adapter: adapter() }),
+    sveltekit({
+      adapter: adapter(),
+      alias: {
+        $lib: "src/lib",
+      },
+    }),
   ],
 });

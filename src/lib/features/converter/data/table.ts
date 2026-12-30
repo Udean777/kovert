@@ -279,11 +279,23 @@ function safeXmlTag(header: string): string {
   return /^[A-Za-z_]/u.test(cleaned) ? cleaned : `col_${cleaned}`;
 }
 
+function stripXmlComments(input: string): string {
+  let current = input;
+  while (true) {
+    const start = current.indexOf("<!--");
+    if (start === -1) return current;
+    const end = current.indexOf("-->", start + 4);
+    if (end === -1) {
+      throw new DataConversionError("data-invalid-input");
+    }
+    current = current.slice(0, start) + current.slice(end + 3);
+  }
+}
+
 function parseXmlTable(sourceText: string): DataTable {
-  const stripped = sourceText
-    .replace(/<\?xml[\s\S]*?\?>/giu, "")
-    .replace(/<!--[\s\S]*?-->/gu, "")
-    .trim();
+  const stripped = stripXmlComments(
+    sourceText.replace(/<\?xml[\s\S]*?\?>/giu, ""),
+  ).trim();
 
   const rootMatch = /^<([A-Za-z_][\w.-]*)(?:\s[^>]*)?>([\s\S]*)<\/\1>$/u.exec(
     stripped,

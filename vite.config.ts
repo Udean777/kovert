@@ -87,6 +87,9 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       splitFfmpegWasm(),
       sveltekit({
+        alias: {
+          $lib: "src/lib",
+        },
         csp: {
           mode: "hash",
           directives: {

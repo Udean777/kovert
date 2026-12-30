@@ -86,7 +86,7 @@ async function runJob(
         "content-length": String(input.byteLength),
         "x-kovert-file-size": String(input.byteLength),
       },
-      body: input,
+      body: Buffer.from(input),
     });
     if (upload.status !== 200) throw new Error(`${tool} upload failed: HTTP ${upload.status}`);
 
