@@ -27,7 +27,7 @@
     "pptxgenjs": "^4.0.1",
     "svelte": "^5.57.1",
     "svelte-check": "^4.6.0",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vite": "^8.4.6"
   },
   "overrides": {
