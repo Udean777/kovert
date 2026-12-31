@@ -12,7 +12,7 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /usr/share/doc/* /usr/share/man/* /usr/share/info/* /tmp/*
 
-FROM oven/bun:1.4.5 AS bun-binary
+FROM oven/bun:1.5.0 AS bun-binary
 
 FROM native-base AS build
 
