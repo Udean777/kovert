@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS native-base
+FROM node:26-bookworm-slim AS native-base
 
 ARG LIBREOFFICE_VERSION=4:7.4.7-1+deb12u14
 
