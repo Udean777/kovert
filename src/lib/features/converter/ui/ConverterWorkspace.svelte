@@ -18,6 +18,7 @@
   } from "../shared/types";
   import type { ToolIconId } from "../catalog";
   import { createConverterWorkspace } from "../application/workspace.svelte";
+  import { syncStageHistory } from "../shared/stage-history.svelte";
 
   let {
     initialKind,
@@ -54,6 +55,15 @@
   const finishedOutputs = $derived(workspace.finishedOutputs());
   const busy = $derived(workspace.busy());
   const stage = $derived(workspace.stage());
+
+  syncStageHistory(
+    () => stage,
+    (target) => {
+      if (busy) return;
+      if (target === "workspace") workspace.backToWorkspace();
+      else if (target === "upload") workspace.resetToUpload();
+    },
+  );
 
   let dragDepth = $state(0);
   const dragging = $derived(dragDepth > 0);
@@ -143,33 +153,37 @@
   {/if}
 
   {#if stage === "upload"}
-    <FileDropzone
-      disabled={busy}
-      {accept}
-      {dragging}
-      {toolHeader}
-      labels={{
-        choose: text.selectFiles,
-        orDrop: text.orDropAnywhere,
-        formats: acceptedSummary ?? text.supportedSummary,
-        region: text.dropFiles,
-        localBadge: text.localBadge,
-      }}
-      onFiles={workspace.addFiles}
-    />
+    <div class="animate-stage-in flex flex-1 flex-col">
+      <FileDropzone
+        disabled={busy}
+        {accept}
+        {dragging}
+        {toolHeader}
+        labels={{
+          choose: text.selectFiles,
+          orDrop: text.orDropAnywhere,
+          formats: acceptedSummary ?? text.supportedSummary,
+          region: text.dropFiles,
+          localBadge: text.localBadge,
+        }}
+        onFiles={workspace.addFiles}
+      />
+    </div>
   {:else if stage === "complete"}
-    <ConversionComplete
-      jobs={workspaceState.jobs}
-      outputs={finishedOutputs}
-      downloadError={workspaceState.downloadError}
-      {text}
-      onDownloadSingle={handleDownload}
-      onDownloadAllZip={downloadAll}
-      onBackToWorkspace={workspace.backToWorkspace}
-      onConvertMore={workspace.resetToUpload}
-    />
+    <div class="animate-stage-in flex flex-1 flex-col">
+      <ConversionComplete
+        jobs={workspaceState.jobs}
+        outputs={finishedOutputs}
+        downloadError={workspaceState.downloadError}
+        {text}
+        onDownloadSingle={handleDownload}
+        onDownloadAllZip={downloadAll}
+        onBackToWorkspace={workspace.backToWorkspace}
+        onConvertMore={workspace.resetToUpload}
+      />
+    </div>
   {:else}
-    <div class="flex flex-1 flex-col lg:flex-row">
+    <div class="animate-stage-in flex flex-1 flex-col lg:flex-row">
       <ConversionJobList
         jobs={workspaceState.jobs}
         title={toolHeader?.title}

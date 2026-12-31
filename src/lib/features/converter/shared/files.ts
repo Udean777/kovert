@@ -9,7 +9,7 @@ export const FILE_ACCEPT: Record<ConverterKind, string> = {
     ".mp4,.mov,.webm,.mkv,.avi,.m4v,.3gp,.3gpp,.mpeg,.mpg,.ts,video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,video/x-m4v,video/3gpp,video/mpeg,video/mp2t",
   audio:
     ".mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.aif,.aiff,.wma,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/aac,audio/ogg,audio/opus,audio/flac,audio/aiff,audio/x-ms-wma",
-  data: ".csv,.tsv,.json,.xlsx,.xls,.ods,.html,.htm,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet,text/html",
+  data: ".csv,.tsv,.json,.yaml,.yml,.xml,.xlsx,.xls,.ods,.html,.htm,text/csv,text/tab-separated-values,application/json,application/yaml,text/yaml,application/xml,text/xml,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet,text/html",
 };
 
 const extensions: Record<ConverterKind, string[]> = {
@@ -56,7 +56,7 @@ const extensions: Record<ConverterKind, string[]> = {
     ".aiff",
     ".wma",
   ],
-  data: [".csv", ".tsv", ".json", ".xlsx", ".xls", ".ods", ".html", ".htm"],
+  data: [".csv", ".tsv", ".json", ".yaml", ".yml", ".xml", ".xlsx", ".xls", ".ods", ".html", ".htm"],
 };
 
 export const ALL_FILE_ACCEPT = Array.from(

@@ -1,0 +1,308 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate staging deployment
+    if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/ci.yml
+
+  deploy-backend:
+    name: Deploy Backend (Cloud Run Staging)
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      previous_revision: ${{ steps.cloud-run.outputs.previous_revision }}
+      current_revision: ${{ steps.cloud-run.outputs.current_revision }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Validate staging Workload Identity Federation configuration
+        env:
+          GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_STAGING_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_STAGING_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          test -n "$GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER" || {
+            echo "::error::Missing GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER repository variable"
+            exit 1
+          }
+          test -n "$GCP_STAGING_DEPLOY_SERVICE_ACCOUNT" || {
+            echo "::error::Missing GCP_STAGING_DEPLOY_SERVICE_ACCOUNT repository variable"
+            exit 1
+          }
+          if ! [[ "$GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER" =~ ^projects/[0-9]+/locations/global/workloadIdentityPools/[A-Za-z0-9._-]+/providers/[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER must be a full provider resource name using the project number"
+            exit 1
+          fi
+          if ! [[ "$GCP_STAGING_DEPLOY_SERVICE_ACCOUNT" =~ ^[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.iam\.gserviceaccount\.com$ ]]; then
+            echo "::error::GCP_STAGING_DEPLOY_SERVICE_ACCOUNT is not a service account email"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
+          workload_identity_provider: ${{ vars.GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_STAGING_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
+
+      - name: Build and deploy staging processor
+        id: cloud-run
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'gen-lang-client-0932087959' }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+          GCP_CLOUD_RUN_SERVICE: ${{ vars.GCP_STAGING_CLOUD_RUN_SERVICE || 'kovert-processor-ts-staging' }}
+          GCP_PROCESSOR_IMAGE: ${{ vars.GCP_PROCESSOR_IMAGE || 'kovert-processor' }}
+          GCP_GATEWAY_INVOKER_SERVICE_ACCOUNT: ${{ vars.GCP_GATEWAY_STAGING_INVOKER_SERVICE_ACCOUNT }}
+          GATEWAY_CONFIG: gateway/wrangler.staging.jsonc
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}
+        run: bash backend/scripts/deploy-cloud-run.sh
+
+  deploy-gateway:
+    name: Deploy Gateway (Cloudflare Staging)
+    needs: [validate, deploy-backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Validate staging Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_STAGING_API_TOKEN secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply staging D1 migrations and deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          echo y | bun run wrangler d1 migrations apply kovert-jobs-staging --remote --config gateway/wrangler.staging.jsonc
+          bun run wrangler deploy --config gateway/wrangler.staging.jsonc
+
+  deploy-web-report-only:
+    name: Deploy Web (Cloudflare Pages Staging CSP)
+    needs: [validate, deploy-gateway]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Validate staging Pages credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_STAGING_PAGES_API_TOKEN secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build staging Pages with selected CSP mode
+        env:
+          CSP_STAGING_REPORT_ONLY: ${{ vars.CSP_STAGING_REPORT_ONLY || 'true' }}
+          VITE_GATEWAY_URL: ${{ vars.STAGING_GATEWAY_URL || 'https://kovert-gateway-staging.sajudinmaruf.workers.dev' }}
+          VITE_OFFICE_TO_PDF_ENABLED: "true"
+          VITE_MEDIA_FFMPEG_ENABLED: "true"
+        run: |
+          set -euo pipefail
+          bun run check
+          case "$CSP_STAGING_REPORT_ONLY" in
+            true)
+              bun run build:report-only
+              if grep -Eqi '^[[:space:]]*Content-Security-Policy:' build/_headers; then
+                echo "::error::Staging Report-Only build still has an enforced CSP header"
+                exit 1
+              fi
+              grep -Eqi '^[[:space:]]*Content-Security-Policy-Report-Only:' build/_headers
+              if grep -Eilr --include='*.html' 'http-equiv="content-security-policy"' build; then
+                echo "::error::Staging Report-Only build still has an enforced CSP meta tag"
+                exit 1
+              fi
+              ;;
+            false)
+              bun run build
+              grep -Eqi '^[[:space:]]*Content-Security-Policy:' build/_headers
+              if grep -Eqi '^[[:space:]]*Content-Security-Policy-Report-Only:' build/_headers; then
+                echo "::error::Enforcing staging build unexpectedly contains Report-Only"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::CSP_STAGING_REPORT_ONLY must be true or false"
+              exit 1
+              ;;
+          esac
+          OVERSIZED=$(find build -type f -size +25M)
+          if [ -n "$OVERSIZED" ]; then
+            echo "::error::Found build files exceeding Cloudflare Pages 25 MiB limit:"
+            echo "$OVERSIZED"
+            exit 1
+          fi
+
+      - name: Deploy staging Pages preview
+        id: pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'kovert' }}
+        run: |
+          set -euo pipefail
+          DEPLOY_LOG="$RUNNER_TEMP/wrangler-pages-staging.log"
+          bun run wrangler pages deploy build \
+            --project-name="$PAGES_PROJECT" \
+            --branch=dev \
+            --commit-dirty=true 2>&1 | tee "$DEPLOY_LOG"
+          DEPLOY_URL="https://dev.${PAGES_PROJECT}.pages.dev"
+          echo "deploy_url=$DEPLOY_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Verify staged CSP response and report endpoint
+        env:
+          CSP_STAGING_REPORT_ONLY: ${{ vars.CSP_STAGING_REPORT_ONLY || 'true' }}
+          DEPLOY_URL: ${{ steps.pages.outputs.deploy_url }}
+          STAGING_GATEWAY_URL: ${{ vars.STAGING_GATEWAY_URL || 'https://kovert-gateway-staging.sajudinmaruf.workers.dev' }}
+        run: |
+          set -euo pipefail
+          HEADERS="$RUNNER_TEMP/staging-pages-headers.txt"
+          BODY="$RUNNER_TEMP/staging-pages-body.html"
+          curl --fail --location --silent --show-error --dump-header "$HEADERS" --output "$BODY" "$DEPLOY_URL/"
+          case "$CSP_STAGING_REPORT_ONLY" in
+            true)
+              grep -Eqi '^[[:space:]]*content-security-policy-report-only:' "$HEADERS"
+              if grep -Eqi '^[[:space:]]*content-security-policy:' "$HEADERS"; then
+                echo "::error::Staging Pages response has an enforcing CSP header"
+                exit 1
+              fi
+              if grep -Eqi 'http-equiv="content-security-policy"' "$BODY"; then
+                echo "::error::Staging Pages HTML has an enforcing CSP meta tag"
+                exit 1
+              fi
+              STATUS=$(curl --silent --output /dev/null --write-out '%{http_code}' "${STAGING_GATEWAY_URL%/}/csp-report")
+              test "$STATUS" = "204" || {
+                echo "::error::Staging CSP report endpoint returned HTTP $STATUS"
+                exit 1
+              }
+              ;;
+            false)
+              grep -Eqi '^[[:space:]]*content-security-policy:' "$HEADERS"
+              if grep -Eqi '^[[:space:]]*content-security-policy-report-only:' "$HEADERS"; then
+                echo "::error::Staging Pages is still serving a Report-Only CSP"
+                exit 1
+              fi
+              grep -Eqi 'http-equiv="content-security-policy"' "$BODY"
+              ;;
+            *)
+              echo "::error::CSP_STAGING_REPORT_ONLY must be true or false"
+              exit 1
+              ;;
+          esac
+
+      - name: Record Pages CSP staging result
+        if: always()
+        env:
+          CSP_MODE: ${{ vars.CSP_STAGING_REPORT_ONLY || 'true' }}
+          DEPLOY_URL: ${{ steps.pages.outputs.deploy_url || 'not deployed' }}
+          REPORT_ENDPOINT: ${{ vars.STAGING_GATEWAY_URL || 'https://kovert-gateway-staging.sajudinmaruf.workers.dev' }}/csp-report
+        run: |
+          MODE=Enforcement
+          if [[ "$CSP_MODE" == "true" ]]; then
+            MODE=Report-Only
+          fi
+          {
+            printf '%s\n' '## Staging Pages CSP' ''
+            printf '%s\n' "- **Mode:** ${MODE}" "- **Preview URL:** ${DEPLOY_URL}" "- **Report endpoint:** ${REPORT_ENDPOINT}"
+            printf '%s\n' '- **Observation:** Cloudflare Worker logs use the csp_violation event name.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  smoke-staging:
+    name: Smoke Test Staging API
+    needs: [deploy-gateway, deploy-backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install smoke-test dependencies
+        run: bun install --frozen-lockfile
+        working-directory: backend
+
+      - name: Run staging API smoke tests
+        env:
+          KOVERT_GATEWAY_URL: ${{ vars.STAGING_GATEWAY_URL || 'https://kovert-gateway-staging.sajudinmaruf.workers.dev' }}
+        run: bun scripts/staging-smoke.ts
+        working-directory: backend
+
+      - name: Record staging verification
+        if: always()
+        env:
+          SMOKE_RESULT: ${{ job.status }}
+          DEPLOY_SHA: ${{ github.sha }}
+          PREVIOUS_REVISION: ${{ needs.deploy-backend.outputs.previous_revision }}
+          CURRENT_REVISION: ${{ needs.deploy-backend.outputs.current_revision }}
+        run: |
+          {
+            echo "## Staging API Smoke Test"
+            echo ""
+            echo "- **Result:** ${SMOKE_RESULT}"
+            echo "- **Deployment commit:** ${DEPLOY_SHA}"
+            echo "- **Previous Cloud Run revision:** ${PREVIOUS_REVISION}"
+            echo "- **Current Cloud Run revision:** ${CURRENT_REVISION}"
+          } >> "$GITHUB_STEP_SUMMARY"

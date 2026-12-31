@@ -3,16 +3,25 @@ export type XlsxFormat =
 export type XlsFormat = "application/vnd.ms-excel";
 export type OdsFormat = "application/vnd.oasis.opendocument.spreadsheet";
 export type HtmlTableFormat = "text/html";
+export type YamlFormat = "application/yaml";
+export type XmlFormat = "application/xml";
 export const XLSX_FORMAT: XlsxFormat =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 export const XLS_FORMAT: XlsFormat = "application/vnd.ms-excel";
 export const ODS_FORMAT: OdsFormat =
   "application/vnd.oasis.opendocument.spreadsheet";
 export const HTML_TABLE_FORMAT: HtmlTableFormat = "text/html";
+export const YAML_FORMAT: YamlFormat = "application/yaml";
+export const XML_FORMAT: XmlFormat = "application/xml";
 export type DelimitedDataFormat = "text/csv" | "text/tab-separated-values";
 export type WorkbookFormat = XlsxFormat | XlsFormat | OdsFormat;
 export type DataFormat =
-  DelimitedDataFormat | "application/json" | WorkbookFormat | HtmlTableFormat;
+  | DelimitedDataFormat
+  | "application/json"
+  | WorkbookFormat
+  | HtmlTableFormat
+  | YamlFormat
+  | XmlFormat;
 
 export type DataConversionErrorCode =
   | "worker-unsupported"

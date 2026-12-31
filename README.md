@@ -6,7 +6,8 @@
 
 <p align="center">
   A browser-based file lab for everyday format changes.<br />
-  Files are converted on your device. The site is served as static frontend assets.
+  Most files are converted on your device. A small set of clearly labelled
+  tools can use private server processing.
 </p>
 
 <p align="center">
@@ -22,8 +23,8 @@
 | ------------------- | -------------------------------------------- |
 | **App**             | SvelteKit, Svelte 5, TypeScript              |
 | **Styling**         | Tailwind CSS v4                              |
-| **Deployment**      | Static output via `@sveltejs/adapter-static` |
-| **Conversion**      | Client-side modules and Web Workers          |
+| **Deployment**      | Cloudflare Pages, Workers, and private Cloud Run |
+| **Conversion**      | Browser modules, Web Workers, and opt-in server jobs |
 | **Package manager** | Bun                                          |
 
 ## Technology
@@ -45,9 +46,20 @@ Kovert brings common file conversions into one workspace. Choose a tool, add a f
 - **Images and PDFs:** convert image formats, export PDF pages, or create a PDF from images.
 - **Documents and tables:** work with text documents, CSV, JSON, spreadsheets, and HTML tables.
 - **Audio and video:** convert common media formats using FFmpeg.wasm.
-- **Local processing:** selected files are handled in the browser and are not sent to a conversion API.
+- **Local processing:** most selected files are handled in the browser and are not sent to a conversion API.
+- **Server processing:** selected PDF tools, Office-to-PDF, and larger media
+  tools can upload files to private temporary storage and process them on Cloud
+  Run. Each server tool identifies this before upload; local tools do not switch
+  to server processing when a local conversion fails.
 
-Audio and video tools download the FFmpeg.wasm engine the first time you use them. The bundled core is about 31 MB.
+Browser-local audio and video tools download the FFmpeg.wasm engine the first time you use them. The bundled core is about 31 MB.
+
+Server PDF and Office inputs are limited to 25 MiB; server media inputs are
+limited to 100 MiB. Server outputs are limited to 25 MiB. Successful jobs
+delete the input after processing, and job/download access expires after 15
+minutes. A scheduled cleanup retries failed deletions. The Privacy page
+explains this flow; see the [server pipeline runbook](docs/server-pipeline.md)
+for implementation details.
 
 ## Quick start
 
@@ -79,7 +91,11 @@ bun run build
 
 ## Supported formats
 
-Kovert supports image, document, table, audio, and video conversion. Some formats have limits or experimental paths, so check the [full format matrix](docs/format-matrix.md) before relying on a specific conversion.
+Kovert supports image, document, table, audio, and video conversion. The
+[format matrix](docs/format-matrix.md) describes browser-local paths; server
+tools and their upload limits are documented in the [server pipeline
+runbook](docs/server-pipeline.md). Some formats have limits or experimental
+paths, so check the matrix before relying on a specific conversion.
 
 <details>
   <summary>View format groups and conversion notes</summary>
@@ -109,7 +125,9 @@ Kovert supports image, document, table, audio, and video conversion. Some format
 - **Audio:** MP3, WAV, M4A/AAC, OGG/Opus, FLAC, AIFF, and WMA.
 - **Video:** MP4, MOV/QuickTime, WebM, MKV, AVI, M4V, 3GP, MPEG/MPG, and TS.
 - Output codec profiles depend on the selected container. They include H.264/AAC, VP9/Opus, MPEG-4/MP3, or MPEG-2/MP2 for video.
-- Conversion uses a single-thread FFmpeg.wasm core. Runtime depends on the file and device.
+- Browser-local conversion uses a single-thread FFmpeg.wasm core. Runtime
+  depends on the file and device. Larger server media conversions use the
+  private server path described above.
 
 </details>
 
@@ -130,9 +148,19 @@ Browser-only conversion engines load when their converter is selected. Keep thes
 
 The visual direction and color palette are documented in [DESIGN.md](DESIGN.md).
 
-## Static deployment
+## Deployment and server tools
 
-`bun run build` writes the site to `build/` through `@sveltejs/adapter-static`. Routes must remain prerenderable. Kovert has no conversion backend, database, or file upload service.
+`bun run build` writes the prerendered frontend to `build/` through
+`@sveltejs/adapter-static`. Cloudflare Pages serves those static assets. The
+optional server-job path uses a Cloudflare Worker, D1, private R2, Queues, and
+a private Cloud Run processor; it is separate from browser-local conversion.
+
+Pushes to `dev` run the staging deployment and smoke workflow. Pushes to `main`
+run CI, stage and smoke-test the processor image, promote that same image to
+production, and deploy the production Worker and Pages site before the
+production API smoke test. GitHub authenticates to Google Cloud with Workload
+Identity Federation. Required repository variables, secrets, rollback notes,
+and the smoke-test command are in [the server pipeline runbook](docs/server-pipeline.md).
 
 ## License note
 

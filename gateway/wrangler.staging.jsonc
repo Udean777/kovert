@@ -7,15 +7,24 @@
   "workers_dev": true,
   "observability": {
     "enabled": true,
+    "head_sampling_rate": 1,
     "traces": { "enabled": true, "head_sampling_rate": 0.1 }
   },
   "vars": {
-    "CLOUD_RUN_SERVICE_URL": "https://kovert-processor-staging-zknktlfgxa-uc.a.run.app",
-    "CORS_ORIGINS": "https://kovert.pages.dev,http://localhost:5173",
+    "CLOUD_RUN_SERVICE_URL": "https://kovert-processor-ts-staging-zknktlfgxa-uc.a.run.app",
+    "CORS_ORIGINS": "https://dev.kovert.pages.dev,https://kovert.pages.dev,http://localhost:5173",
     "STAGE_PROBE_ENABLED": "false",
-    "OFFICE_TO_PDF_ENABLED": "false",
-    "MEDIA_FFMPEG_ENABLED": "false",
-    "MEDIA_FFMPEG_DISABLED_TOOLS": ""
+    "CSP_REPORTING_ENABLED": "true",
+    "OFFICE_TO_PDF_ENABLED": "true",
+    "MEDIA_FFMPEG_ENABLED": "true",
+    "MEDIA_FFMPEG_DISABLED_TOOLS": "",
+    "ADMISSION_IP_HOURLY_LIMIT": "20",
+    "ADMISSION_DAILY_JOBS": "60",
+    "ADMISSION_MONTHLY_JOBS": "1200",
+    "ADMISSION_DAILY_COMPUTE_SECONDS": "3600",
+    "ADMISSION_MONTHLY_COMPUTE_SECONDS": "72000",
+    "ADMISSION_DAILY_EGRESS_MIB": "2048",
+    "ADMISSION_MONTHLY_EGRESS_MIB": "40000"
   },
   "d1_databases": [
     {
@@ -25,9 +34,7 @@
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [
-    { "binding": "JOBS", "bucket_name": "kovert-jobs-staging" }
-  ],
+  "r2_buckets": [{ "binding": "JOBS", "bucket_name": "kovert-jobs-staging" }],
   "durable_objects": {
     "bindings": [{ "name": "ADMISSION_GATE", "class_name": "AdmissionGate" }]
   },

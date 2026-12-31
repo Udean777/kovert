@@ -3,11 +3,17 @@ import path from "node:path";
 import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 const FFMPEG_WASM_PATH = path.resolve(
   "node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm",
 );
+type SvelteKitViteConfig = NonNullable<Parameters<typeof sveltekit>[0]>;
+type CspSource = NonNullable<
+  NonNullable<SvelteKitViteConfig["csp"]>["directives"]
+>["connect-src"] extends (infer Source)[]
+  ? Source
+  : never;
 
 /**
  * Splits ffmpeg-core.wasm (~31 MiB) into <25 MiB chunks so Cloudflare Pages
@@ -57,29 +63,64 @@ function splitFfmpegWasm(): Plugin {
   };
 }
 
-export default defineConfig({
-  worker: {
-    format: "es",
-  },
-  optimizeDeps: {
-    exclude: [
-      "@jsquash/avif",
-      "@jsquash/jpeg",
-      "@jsquash/png",
-      "@jsquash/webp",
-    ],
-  },
-  plugins: [
-    tailwindcss(),
-    splitFfmpegWasm(),
-    sveltekit({
-      compilerOptions: {
-        // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
-        runes: ({ filename }) =>
-          filename.split(/[/\\]/).includes("node_modules") ? undefined : true,
-      },
+export default defineConfig(({ mode }) => {
+  const environment = loadEnv(mode, process.cwd(), "VITE_");
+  const gatewayOrigin = new URL(
+    process.env.VITE_GATEWAY_URL ||
+      environment.VITE_GATEWAY_URL ||
+      "https://kovert-gateway.sajudinmaruf.workers.dev",
+  ).origin as CspSource;
 
-      adapter: adapter(),
-    }),
-  ],
+  return {
+    worker: {
+      format: "es",
+    },
+    optimizeDeps: {
+      exclude: [
+        "@jsquash/avif",
+        "@jsquash/jpeg",
+        "@jsquash/png",
+        "@jsquash/webp",
+      ],
+    },
+    plugins: [
+      tailwindcss(),
+      splitFfmpegWasm(),
+      sveltekit({
+        alias: {
+          $lib: "src/lib",
+        },
+        csp: {
+          mode: "hash",
+          directives: {
+            "default-src": ["self"],
+            "base-uri": ["none"],
+            "object-src": ["none"],
+            "form-action": ["self"],
+            "script-src": [
+              "self",
+              "wasm-unsafe-eval",
+              // SHA-256 of the fixed theme/language bootstrap script in src/app.html.
+              "sha256-fTAP+jtXd0ryTW6Yq2zlbaa0YgrzXt0j2Ayu7VNqNZo=",
+            ],
+            "script-src-attr": ["none"],
+            "style-src": ["self"],
+            "style-src-attr": ["unsafe-inline"],
+            "img-src": ["self", "data:", "blob:"],
+            "font-src": ["self", "data:"],
+            "connect-src": ["self", gatewayOrigin],
+            "worker-src": ["self", "blob:"],
+            "media-src": ["self", "blob:"],
+            "manifest-src": ["self"],
+          },
+        },
+        compilerOptions: {
+          // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
+          runes: ({ filename }) =>
+            filename.split(/[/\\]/).includes("node_modules") ? undefined : true,
+        },
+        adapter: adapter(),
+      }),
+    ],
+  };
 });

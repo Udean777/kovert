@@ -107,7 +107,7 @@ export const marketingCopy = {
       privacyLabel: "File privacy",
       privacyTitle: "Local processing by default.",
       privacyDescription:
-        "Most tools run in your browser. Office-to-PDF and server media tools clearly show when a file is uploaded and delete files automatically.",
+        "Most tools run in your browser. Selected PDF, Office-to-PDF, and larger media tools disclose server processing before upload; inputs are deleted after processing and job access expires after 15 minutes.",
       privacyAction: "Read how file privacy works",
       faqLabel: "FAQ",
       faqTitle: "Common questions",
@@ -139,11 +139,11 @@ export const marketingCopy = {
           icon: "pdf",
           title: "PDF",
           description:
-            "Merge, split, or rotate PDFs, export pages as images, or extract selectable text. Scanned pages need OCR, which is not included.",
+            "Merge, split, rotate, compress, protect, or unlock PDFs, export pages as images, or convert selectable PDFs to Word (DOCX), Excel (XLSX), or text.",
           input:
-            "PDF (merge, split, rotate, page export, or text extraction); image-to-PDF is in Images",
+            "PDF (merge, split, rotate, compress, protect, unlock, export, or text/table extraction)",
           output:
-            "PDF, ZIP (multiple split files), PNG, JPEG, WebP, AVIF, HEIC, BMP, TIFF, GIF, ICO, JPEG XL, selectable text",
+            "PDF, DOCX, XLSX, ZIP (multiple split files), PNG, JPEG, WebP, AVIF, HEIC, BMP, TIFF, GIF, ICO, JPEG XL, selectable text",
         },
         {
           eyebrow: "03 / DOCUMENT",
@@ -160,8 +160,8 @@ export const marketingCopy = {
           title: "Tables & spreadsheets",
           description:
             "Spreadsheet conversion uses one selected sheet and keeps visible values, not formulas or styling. JSON input must be a flat list of objects.",
-          input: "CSV, TSV, JSON, XLSX, XLS, ODS, HTML tables",
-          output: "CSV, TSV, JSON, XLSX, XLS, ODS, HTML tables",
+          input: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, HTML tables",
+          output: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, HTML tables",
         },
         {
           eyebrow: "05 / AUDIO",
@@ -196,7 +196,7 @@ export const marketingCopy = {
         {
           title: "Are my files uploaded?",
           answer:
-            "Most tools process files in your browser. Word, PowerPoint, and Excel to PDF use the server when enabled, and the tool says so before upload. Server inputs are deleted after processing and download access expires after 15 minutes.",
+            "Most tools process files in your browser. Selected PDF tools and Office-to-PDF use private server processing; larger media tools do so when enabled. Each tool explains this before upload. PDF and Office inputs are limited to 25 MiB; server media inputs are limited to 100 MiB. Successful jobs delete the input after processing, and job and download access expires after 15 minutes. Scheduled cleanup retries failed deletions.",
         },
         {
           title: "Which formats can I convert?",
@@ -247,7 +247,7 @@ export const marketingCopy = {
           eyebrow: "01 / FILES",
           title: "Most conversion is local",
           description:
-            "Image, local PDF, media, and table tools process selected files in browser code and workers on your device. They do not upload file contents to a conversion server.",
+            "Image, browser-based PDF and document, table, and standard media tools process selected files in browser code and workers on your device. They do not upload file contents to a conversion server.",
         },
         {
           eyebrow: "02 / PREFERENCES",
@@ -257,15 +257,15 @@ export const marketingCopy = {
         },
         {
           eyebrow: "03 / SERVER TOOLS",
-          title: "Office-to-PDF uses server processing",
+          title: "Some tools use server processing",
           description:
-            "DOCX, PPTX, and XLSX files are uploaded to private temporary storage and processed on Cloud Run when these tools are enabled. Inputs are deleted after processing; output access expires after 15 minutes and cleanup runs automatically.",
+            "Selected PDF tools and DOCX, PPTX, and XLSX to PDF upload files to private temporary storage and process them on Cloud Run. Larger media tools also use the server when enabled. Each tool explains the upload before it starts. PDF and Office inputs can be up to 25 MiB; server media inputs can be up to 100 MiB; outputs can be up to 25 MiB. Successful jobs delete inputs after processing. Job and download access expires after 15 minutes, and scheduled cleanup retries failed deletions. Protect PDF passwords are encrypted before temporary storage and removed after processing or expiry.",
         },
         {
           eyebrow: "04 / YOUR CONTROL",
           title: "You choose the file and the download",
           description:
-            "The page keeps file data in memory while you work. Remove files or close the page when finished; downloaded results are saved by your browser.",
+            "Local file data stays in browser memory while you work. Server tools upload only the file you select after disclosing that processing path. Remove local files or close the page when finished; downloaded results are saved by your browser.",
         },
       ] satisfies MarketingCard[],
       noteTitle: "About this summary",
@@ -297,7 +297,7 @@ export const marketingCopy = {
           eyebrow: "03 / CONVERT",
           title: "Convert in the right place",
           description:
-            "Most tools run on your device. Office-to-PDF tools use the server when enabled and show that before upload.",
+            "Most tools run on your device. Selected PDF and Office-to-PDF tools, plus larger media tools when enabled, use the server and disclose that before upload.",
         },
         {
           eyebrow: "04 / SAVE",
@@ -308,7 +308,7 @@ export const marketingCopy = {
       ] satisfies MarketingCard[],
       localTitle: "What happens to the file?",
       localDescription:
-        "Local tools process files in your browser. Office-to-PDF tools use server processing when enabled; those pages disclose the upload and automatic cleanup before you start.",
+        "Local tools process files in your browser. Selected PDF and Office-to-PDF tools, plus larger media tools when enabled, disclose server uploads before they start and explain automatic cleanup.",
       privacyAction: "Read the privacy notes",
       convertAction: "Start a conversion",
     },
@@ -407,7 +407,7 @@ export const marketingCopy = {
       privacyLabel: "Privasi file",
       privacyTitle: "Pemrosesan lokal secara bawaan.",
       privacyDescription:
-        "Sebagian besar alat berjalan di browser. Alat Office ke PDF dan media server memberi tahu sebelum file diunggah dan menghapusnya otomatis.",
+        "Sebagian besar alat berjalan di browser. Alat PDF tertentu, Office ke PDF, dan media berukuran besar memberi tahu sebelum unggah; input dihapus setelah diproses dan akses job berakhir setelah 15 menit.",
       privacyAction: "Baca cara kerja privasi file",
       faqLabel: "FAQ",
       faqTitle: "Pertanyaan umum",
@@ -439,11 +439,11 @@ export const marketingCopy = {
           icon: "pdf",
           title: "PDF",
           description:
-            "Gabungkan, pisahkan, atau putar PDF, ekspor halaman sebagai gambar, atau ambil teks yang dapat dipilih. Halaman hasil pindai memerlukan OCR yang belum tersedia.",
+            "Gabungkan, pisahkan, putar, kompres, lindungi, atau buka kunci PDF, ekspor halaman sebagai gambar, atau ubah PDF berteks ke Word (DOCX), Excel (XLSX), dan teks.",
           input:
-            "PDF (gabung, pisah, putar, ekspor halaman, atau ambil teks); gambar ke PDF ada di menu Gambar",
+            "PDF (gabung, pisah, putar, kompres, lindungi, buka kunci, ekspor, atau ekstraksi teks/tabel)",
           output:
-            "PDF, ZIP (beberapa file hasil pisah), PNG, JPEG, WebP, AVIF, HEIC, BMP, TIFF, GIF, ICO, JPEG XL, teks yang dapat dipilih",
+            "PDF, DOCX, XLSX, ZIP (beberapa file hasil pisah), PNG, JPEG, WebP, AVIF, HEIC, BMP, TIFF, GIF, ICO, JPEG XL, teks yang dapat dipilih",
         },
         {
           eyebrow: "03 / DOKUMEN",
@@ -460,8 +460,8 @@ export const marketingCopy = {
           title: "Tabel & spreadsheet",
           description:
             "Konversi spreadsheet memakai satu sheet terpilih dan mempertahankan nilai yang terlihat, bukan rumus atau gaya. JSON harus berupa daftar objek datar.",
-          input: "CSV, TSV, JSON, XLSX, XLS, ODS, tabel HTML",
-          output: "CSV, TSV, JSON, XLSX, XLS, ODS, tabel HTML",
+          input: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, tabel HTML",
+          output: "CSV, TSV, JSON, YAML, XML, XLSX, XLS, ODS, tabel HTML",
         },
         {
           eyebrow: "05 / AUDIO",
@@ -496,7 +496,7 @@ export const marketingCopy = {
         {
           title: "Apakah file saya diunggah?",
           answer:
-            "Sebagian besar alat memproses file di browser. Word, PowerPoint, dan Excel ke PDF memakai server saat diaktifkan, dan halaman menjelaskannya sebelum unggah. Input server dihapus setelah diproses dan akses unduhan berakhir setelah 15 menit.",
+            "Sebagian besar alat memproses file di browser. Alat PDF tertentu dan Office ke PDF memakai server privat; media berukuran besar juga memakai server saat diaktifkan. Setiap alat menjelaskannya sebelum unggah. Batas input PDF dan Office adalah 25 MiB, sedangkan media server 100 MiB. Input berhasil dihapus setelah diproses; akses job dan unduhan berakhir setelah 15 menit. Pembersihan terjadwal mencoba kembali penghapusan yang gagal.",
         },
         {
           title: "Format apa yang bisa dikonversi?",
@@ -547,7 +547,7 @@ export const marketingCopy = {
           eyebrow: "01 / FILE",
           title: "Sebagian besar konversi berjalan lokal",
           description:
-            "Alat gambar, PDF lokal, media, dan tabel memproses file pilihan di browser dan worker pada perangkat Anda. Isi file tidak diunggah ke server konversi.",
+            "Alat gambar, PDF dan dokumen berbasis browser, tabel, serta media standar memproses file pilihan di browser dan worker pada perangkat Anda. Isi file tidak diunggah ke server konversi.",
         },
         {
           eyebrow: "02 / PREFERENSI",
@@ -557,15 +557,15 @@ export const marketingCopy = {
         },
         {
           eyebrow: "03 / ALAT SERVER",
-          title: "Konversi Office ke PDF memakai server",
+          title: "Beberapa alat memakai pemrosesan server",
           description:
-            "File DOCX, PPTX, dan XLSX diunggah ke penyimpanan sementara privat dan diproses di Cloud Run saat alat ini diaktifkan. Input dihapus setelah diproses; akses hasil berakhir setelah 15 menit dan pembersihan berjalan otomatis.",
+            "Alat PDF tertentu dan konversi DOCX, PPTX, serta XLSX ke PDF mengunggah file ke penyimpanan sementara privat untuk diproses di Cloud Run. Alat media berukuran besar juga memakai server saat diaktifkan. Setiap alat menjelaskan unggahan sebelum dimulai. Batas input PDF dan Office 25 MiB, media server 100 MiB, dan output 25 MiB. Input yang berhasil diproses langsung dihapus. Akses job dan unduhan berakhir setelah 15 menit; pembersihan terjadwal mencoba kembali penghapusan yang gagal. Password Protect PDF dienkripsi sebelum disimpan sementara dan dihapus setelah diproses atau kedaluwarsa.",
         },
         {
           eyebrow: "04 / KENDALI ANDA",
           title: "Anda memilih file dan hasil unduhan",
           description:
-            "Halaman menyimpan data file di memori selama Anda bekerja. Hapus file atau tutup halaman setelah selesai; hasil unduhan disimpan oleh browser.",
+            "Data file lokal tetap berada di memori browser saat Anda bekerja. Alat server hanya mengunggah file yang dipilih setelah memberi tahu alur pemrosesannya. Hapus file lokal atau tutup halaman setelah selesai; hasil unduhan disimpan oleh browser.",
         },
       ] satisfies MarketingCard[],
       noteTitle: "Tentang ringkasan ini",
@@ -597,7 +597,7 @@ export const marketingCopy = {
           eyebrow: "03 / KONVERSI",
           title: "Konversi di tempat yang sesuai",
           description:
-            "Sebagian besar alat bekerja di perangkat Anda. Alat Office ke PDF memakai server saat diaktifkan dan memberi tahu sebelum unggah.",
+            "Sebagian besar alat bekerja di perangkat Anda. Alat PDF tertentu, Office ke PDF, dan media berukuran besar memakai server saat diaktifkan serta memberi tahu sebelum unggah.",
         },
         {
           eyebrow: "04 / SIMPAN",
@@ -608,7 +608,7 @@ export const marketingCopy = {
       ] satisfies MarketingCard[],
       localTitle: "Apa yang terjadi pada file?",
       localDescription:
-        "Alat lokal memproses file di browser. Alat Office ke PDF memakai server saat diaktifkan; halaman menjelaskan unggahan dan pembersihan otomatis sebelum Anda mulai.",
+        "Alat lokal memproses file di browser. Alat PDF tertentu, Office ke PDF, dan media berukuran besar menjelaskan unggahan server dan pembersihan otomatis sebelum dimulai.",
       privacyAction: "Baca catatan privasi",
       convertAction: "Mulai konversi",
     },

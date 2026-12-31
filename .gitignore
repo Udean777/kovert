@@ -7,6 +7,8 @@ node_modules
 gateway/worker-configuration.d.ts
 /.svelte-kit
 /build
+/backend/.svelte-kit
+/backend/build
 
 # Logs
 *.log
@@ -15,11 +17,13 @@ gateway/worker-configuration.d.ts
 .DS_Store
 Thumbs.db
 
-# Env
+# Env & local credentials
 .env
 .env.*
 !.env.example
 !.env.test
+*-key.json
+*.pem
 
 # Vite
 vite.config.js.timestamp-*
@@ -27,12 +31,3 @@ vite.config.ts.timestamp-*
 
 # Serena local state
 /.serena/
-
-# Python backend local env & test caches
-.venv/
-backend/.venv/
-**/__pycache__/
-**/.pytest_cache/
-**/.mypy_cache/
-**/.ruff_cache/
-*.pyc

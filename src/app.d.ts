@@ -5,7 +5,9 @@ declare global {
     // interface Error {}
     // interface Locals {}
     // interface PageData {}
-    // interface PageState {}
+    interface PageState {
+      kovertStage?: "upload" | "workspace" | "complete";
+    }
     // interface Platform {}
   }
 }
