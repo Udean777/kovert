@@ -3,6 +3,10 @@ name: Deploy Production
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".github/**"
   workflow_dispatch:
 
 permissions:
@@ -13,6 +17,75 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    name: Select changed deployment targets
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      backend: ${{ steps.targets.outputs.backend }}
+      gateway: ${{ steps.targets.outputs.gateway }}
+      web: ${{ steps.targets.outputs.web }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect changed deployment targets
+        id: targets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          set_all_targets() {
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "gateway=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          }
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]]; then
+            set_all_targets
+            exit 0
+          fi
+
+          if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            set_all_targets
+            exit 0
+          fi
+
+          if ! CHANGED_FILES=$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA"); then
+            set_all_targets
+            exit 0
+          fi
+
+          BACKEND=false
+          GATEWAY=false
+          WEB=false
+          while IFS= read -r FILE; do
+            case "$FILE" in
+              backend/*)
+                BACKEND=true
+                ;;
+              gateway/*)
+                GATEWAY=true
+                ;;
+              package.json|bun.lock)
+                GATEWAY=true
+                WEB=true
+                ;;
+              src/*|static/*|scripts/csp-report-only.ts|svelte.config.*|vite.config.*|tsconfig.*)
+                WEB=true
+                ;;
+            esac
+          done <<< "$CHANGED_FILES"
+
+          echo "backend=$BACKEND" >> "$GITHUB_OUTPUT"
+          echo "gateway=$GATEWAY" >> "$GITHUB_OUTPUT"
+          echo "web=$WEB" >> "$GITHUB_OUTPUT"
+
   validate:
     name: Validate deployment
     if: github.ref == 'refs/heads/main'
@@ -20,8 +93,10 @@ jobs:
 
   csp-rollout-gate:
     name: Require staging CSP enforcement
-    needs: validate
-    if: github.ref == 'refs/heads/main'
+    needs: [validate, changes]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.gateway == 'true' || needs.changes.outputs.web == 'true')
     runs-on: ubuntu-24.04
     steps:
       - name: Check reviewed staging CSP rollout
@@ -48,7 +123,18 @@ jobs:
 
   deploy-web:
     name: Deploy Web (Cloudflare Pages)
-    needs: [validate, csp-rollout-gate, deploy-gateway]
+    needs: [validate, changes, csp-rollout-gate, smoke-staging, deploy-backend, deploy-gateway]
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      needs.validate.result == 'success' &&
+      needs.changes.outputs.web == 'true' &&
+      needs.csp-rollout-gate.result == 'success' &&
+      ((needs.changes.outputs.backend != 'true' && needs.changes.outputs.gateway != 'true') || needs.smoke-staging.result == 'success') &&
+      needs.deploy-backend.result != 'failure' &&
+      needs.deploy-backend.result != 'cancelled' &&
+      needs.deploy-gateway.result != 'failure' &&
+      needs.deploy-gateway.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -80,7 +166,6 @@ jobs:
           VITE_MEDIA_FFMPEG_ENABLED: ${{ vars.VITE_MEDIA_FFMPEG_ENABLED || 'false' }}
         run: |
           set -euo pipefail
-          bun run check
           bun run build
           OVERSIZED=$(find build -type f -size +25M)
           if [ -n "$OVERSIZED" ]; then
@@ -128,7 +213,14 @@ jobs:
 
   deploy-gateway:
     name: Deploy Gateway (Cloudflare Worker + D1)
-    needs: [validate, csp-rollout-gate, deploy-backend]
+    needs: [validate, changes, csp-rollout-gate, smoke-staging, deploy-backend]
+    if: >-
+      always() &&
+      needs.validate.result == 'success' &&
+      needs.changes.outputs.gateway == 'true' &&
+      needs.csp-rollout-gate.result == 'success' &&
+      needs.smoke-staging.result == 'success' &&
+      (needs.changes.outputs.backend != 'true' || needs.deploy-backend.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -165,7 +257,8 @@ jobs:
 
   deploy-backend-staging:
     name: Deploy Backend (Staging Gate)
-    needs: validate
+    needs: [validate, changes]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -225,7 +318,13 @@ jobs:
 
   deploy-gateway-staging:
     name: Deploy Gateway (Staging Gate)
-    needs: [validate, deploy-backend-staging]
+    needs: [validate, changes, deploy-backend-staging]
+    if: >-
+      always() &&
+      needs.validate.result == 'success' &&
+      needs.changes.outputs.gateway == 'true' &&
+      needs.deploy-backend-staging.result != 'failure' &&
+      needs.deploy-backend-staging.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -263,7 +362,15 @@ jobs:
 
   smoke-staging:
     name: Smoke Test Staging Before Production
-    needs: [deploy-backend-staging, deploy-gateway-staging]
+    needs: [validate, changes, deploy-backend-staging, deploy-gateway-staging]
+    if: >-
+      always() &&
+      needs.validate.result == 'success' &&
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.gateway == 'true') &&
+      needs.deploy-backend-staging.result != 'failure' &&
+      needs.deploy-backend-staging.result != 'cancelled' &&
+      needs.deploy-gateway-staging.result != 'failure' &&
+      needs.deploy-gateway-staging.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -292,7 +399,7 @@ jobs:
         env:
           SMOKE_RESULT: ${{ job.status }}
           DEPLOY_SHA: ${{ github.sha }}
-          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}
+          IMAGE_TAG: ${{ needs.deploy-backend-staging.result == 'success' && format('{0}-{1}', github.sha, github.run_id) || 'not deployed' }}
         run: |
           {
             echo "## Staging Gate Before Production"
@@ -304,7 +411,8 @@ jobs:
 
   deploy-backend:
     name: Deploy Backend (Cloud Run)
-    needs: [smoke-staging, csp-rollout-gate]
+    needs: [validate, changes, csp-rollout-gate, smoke-staging]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     outputs:
@@ -369,7 +477,19 @@ jobs:
 
   smoke-production:
     name: Smoke Test Production API
-    needs: [deploy-web, deploy-gateway, deploy-backend]
+    needs: [validate, changes, csp-rollout-gate, smoke-staging, deploy-web, deploy-gateway, deploy-backend]
+    if: >-
+      always() &&
+      needs.validate.result == 'success' &&
+      (needs.changes.outputs.backend == 'true' || needs.changes.outputs.gateway == 'true' || needs.changes.outputs.web == 'true') &&
+      needs.csp-rollout-gate.result == 'success' &&
+      ((needs.changes.outputs.backend != 'true' && needs.changes.outputs.gateway != 'true') || needs.smoke-staging.result == 'success') &&
+      needs.deploy-backend.result != 'failure' &&
+      needs.deploy-backend.result != 'cancelled' &&
+      needs.deploy-gateway.result != 'failure' &&
+      needs.deploy-gateway.result != 'cancelled' &&
+      needs.deploy-web.result != 'failure' &&
+      needs.deploy-web.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

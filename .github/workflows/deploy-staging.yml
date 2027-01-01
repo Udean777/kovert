@@ -3,6 +3,10 @@ name: Deploy Staging
 on:
   push:
     branches: [dev]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".github/**"
   workflow_dispatch:
 
 permissions:
@@ -156,7 +160,6 @@ jobs:
           VITE_MEDIA_FFMPEG_ENABLED: "true"
         run: |
           set -euo pipefail
-          bun run check
           case "$CSP_STAGING_REPORT_ONLY" in
             true)
               bun run build:report-only

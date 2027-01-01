@@ -4,6 +4,9 @@ on:
   workflow_call:
   pull_request:
     branches: [main, dev]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
